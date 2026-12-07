@@ -1,0 +1,10 @@
+{
+  "title": "AI Engineer (Agentic)",
+  "skills": {
+    "Python": "must",
+    "LLM tool calling": "must",
+    "RAG / retrieval": "should",
+    "FastAPI": "should",
+    "Docker": "nice"
+  }
+}

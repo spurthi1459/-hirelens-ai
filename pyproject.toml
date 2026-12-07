@@ -1,0 +1,24 @@
+[project]
+name = "hirelens"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Spurthi Pattanashetti", email = "83766729+spurthi1459@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "livekit-agents[deepgram,google,silero]~=1.8",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+hirelens = "hirelens:main"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

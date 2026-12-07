@@ -1,0 +1,7 @@
+[
+  {"id": "c1", "section": "experience", "text": "Built a RAG chatbot over 2,000 internal PDFs using FAISS and FastAPI", "is_claim": false},
+  {"id": "c2", "section": "experience", "text": "Reduced average inference latency by 40% by batching requests and caching embeddings", "is_claim": true},
+  {"id": "c3", "section": "experience", "text": "Led a team of 3 interns to ship a document classification service", "is_claim": true},
+  {"id": "c4", "section": "projects", "text": "Gemini function-calling agent that investigates git history with five tools", "is_claim": false},
+  {"id": "c5", "section": "skills", "text": "Python, FastAPI, Docker, SQL, Git", "is_claim": false}
+]
