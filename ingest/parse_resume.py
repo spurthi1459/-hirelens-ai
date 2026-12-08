@@ -16,12 +16,22 @@ MAX_PDF_PAGES = 30
 
 MAX_TEXT_CHARS = 200_000
 
-BULLET_CHARS = "•▪●◦‣∙·"
+BULLET_CHARS = "\u2022\u25aa\u25cf\u25e6\u2023\u2219\u00b7"
 
 ZERO_WIDTH = dict.fromkeys(
     map(ord, "\u200b\u200c\u200d\ufeff"),
     None,
 )
+
+
+def repair_hyphenated_lines(text: str) -> str:
+    """Join wrapped hyphenated words while preserving the hyphen."""
+
+    return re.sub(
+        r"(?<=[A-Za-z])-[ \t]*\n[ \t]*(?=[a-z])",
+        "-",
+        text,
+    )
 
 
 def clean_text(raw: str) -> str:
@@ -49,7 +59,7 @@ def clean_text(raw: str) -> str:
         )
 
         line = re.sub(
-            r"^[*–—]\s+",
+            r"^[*\u2013\u2014]\s+",
             "- ",
             line,
         )
@@ -62,10 +72,14 @@ def clean_text(raw: str) -> str:
 
         lines.append(line)
 
+    text = "\n".join(lines)
+
+    text = repair_hyphenated_lines(text)
+
     return re.sub(
         r"\n{3,}",
         "\n\n",
-        "\n".join(lines),
+        text,
     ).strip()
 
 

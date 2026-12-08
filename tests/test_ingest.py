@@ -957,3 +957,448 @@ def test_technical_claim_regression(text, expected):
         text,
         "projects",
     ) is expected
+
+    # ==============================================
+# Batch 1.1 — Resume extraction quality tests
+# ==============================================
+
+
+from ingest.chunk import (
+    remove_candidate_header,
+    classify_combined_section,
+    is_experience_title,
+)
+
+
+def test_candidate_name_after_summary_heading():
+
+    resume = """
+PROFESSIONAL SUMMARY
+Asha Rao
+9876543210 | asha@example.com | LinkedIn | GitHub
+
+AI Engineer experienced in building RAG systems.
+
+SKILLS
+Python, FastAPI
+"""
+
+    chunks = chunk_resume(resume)
+
+    combined = " ".join(
+        chunk.text
+        for chunk in chunks
+    )
+
+    assert "Asha Rao" not in combined
+    assert "9876543210" not in combined
+    assert "asha@example.com" not in combined
+    assert "LinkedIn" not in combined
+
+    assert "AI Engineer experienced" in combined
+
+
+def test_candidate_header_preserves_summary():
+
+    resume = """
+PROFESSIONAL SUMMARY
+AI Engineer experienced in machine learning.
+
+SKILLS
+Python
+"""
+
+    result = remove_candidate_header(
+        resume
+    )
+
+    assert (
+        "AI Engineer experienced in machine learning."
+        in result
+    )
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "EDUCATION & SKILLS",
+        "Education and Skills",
+        "Education / Skills",
+        "Skills & Education",
+        "Education & Technical Skills",
+    ],
+)
+def test_combined_section_heading(heading):
+
+    assert (
+        heading_for(heading)
+        == "education_skills"
+    )
+
+
+def test_combined_section_classification():
+
+    resume = """
+EDUCATION & SKILLS
+B.E. Electronics Engineering
+Example University | 2025
+AI Engineering Certification
+Languages: Python, SQL
+Agentic Systems: MCP, Gemini API
+RAG & Retrieval: FAISS, Embeddings
+Frameworks: FastAPI, LangChain
+"""
+
+    chunks = chunk_resume(resume)
+
+    sections = {
+        chunk.section
+        for chunk in chunks
+    }
+
+    assert "education" in sections
+    assert "certifications" in sections
+    assert "skills" in sections
+
+    assert "education_skills" not in sections
+
+    assert any(
+        chunk.section == "education"
+        and "Example University" in chunk.text
+        for chunk in chunks
+    )
+
+    assert any(
+        chunk.section == "certifications"
+        and "AI Engineering Certification"
+        in chunk.text
+        for chunk in chunks
+    )
+
+    assert any(
+        chunk.section == "skills"
+        and "FAISS" in chunk.text
+        for chunk in chunks
+    )
+
+
+def test_combined_section_does_not_pollute_summary():
+
+    resume = """
+SUMMARY
+AI Engineer experienced in RAG.
+
+EDUCATION & SKILLS
+Example University
+Languages: Python, SQL
+"""
+
+    chunks = chunk_resume(resume)
+
+    summary = " ".join(
+        chunk.text
+        for chunk in chunks
+        if chunk.section == "summary"
+    )
+
+    assert "Example University" not in summary
+    assert "Languages:" not in summary
+
+
+def test_combined_section_helper():
+
+    sections = classify_combined_section(
+        [
+            "Example University",
+            "AI Engineering Certification",
+            "Languages: Python, SQL",
+        ]
+    )
+
+    assert [
+        section
+        for section, _ in sections
+    ] == [
+        "education",
+        "certifications",
+        "skills",
+    ]
+
+
+def test_long_experience_title():
+
+    title = (
+        "AI / IoT Developer Intern — "
+        "Example Technologies Pvt Ltd "
+        "Feb 2025 – May 2025"
+    )
+
+    assert is_experience_title(title)
+
+
+def test_technology_stack_is_not_experience_title():
+
+    assert not is_experience_title(
+        "Tech Stack: Python, FastAPI, Docker"
+    )
+
+
+def test_experience_context_after_technology_stack():
+
+    resume = """
+EXPERIENCE
+
+Data Science Consultant — Company A July 2025 – Feb 2026
+- Developed churn prediction models.
+Tech Stack: Python, CatBoost, SMOTE, SQL
+AI / IoT Developer Intern — Company B Feb 2025 – May 2025
+- Developed a Flutter application connecting ESP32 devices.
+- Integrated Gemini API into IoT workflows.
+Tech Stack: Flutter, Dart, ESP32
+"""
+
+    chunks = chunk_resume(resume)
+
+    flutter_chunks = [
+        chunk
+        for chunk in chunks
+        if "Developed a Flutter application"
+        in chunk.text
+    ]
+
+    assert len(flutter_chunks) == 1
+
+    text = flutter_chunks[0].text
+
+    assert "Company B" in text
+    assert "Company A" not in text
+    assert "CatBoost" not in text
+    assert "SMOTE" not in text
+
+
+def test_technology_stack_retains_company_context():
+
+    resume = """
+EXPERIENCE
+AI Engineer — Company A 2025
+- Built a chatbot using RAG.
+Tech Stack: Python, FAISS, Gemini API
+"""
+
+    chunks = chunk_resume(resume)
+
+    stack_chunks = [
+        chunk
+        for chunk in chunks
+        if "Tech Stack:" in chunk.text
+    ]
+
+    assert len(stack_chunks) == 1
+
+    assert "Company A" in stack_chunks[0].text
+
+    assert stack_chunks[0].is_claim is False
+
+
+def test_project_context_after_technology_stack():
+
+    resume = """
+PROJECTS
+Document Assistant
+- Developed a RAG chatbot using FAISS.
+Tech Stack: Python, FAISS
+Object Detection
+- Built a detection system using YOLOv8.
+Tech Stack: Python, OpenCV
+"""
+
+    chunks = chunk_resume(resume)
+
+    detection = [
+        chunk.text
+        for chunk in chunks
+        if "Built a detection system" in chunk.text
+    ]
+
+    assert len(detection) == 1
+
+    assert "Object Detection" in detection[0]
+
+    assert "Document Assistant" not in detection[0]
+
+    assert "FAISS" not in detection[0]
+
+
+def test_remove_standalone_social_labels():
+
+    assert scrub_contact(
+        "LinkedIn | GitHub"
+    ) == ""
+
+
+def test_remove_project_social_link_suffix():
+
+    result = scrub_contact(
+        "Document Assistant GitHub ↗"
+    )
+
+    assert result == "Document Assistant"
+
+
+def test_preserve_meaningful_github_reference():
+
+    text = (
+        "Built an application using GitHub API"
+    )
+
+    assert scrub_contact(text) == text
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        (
+            "hand-\nbuilt MCP server",
+            "hand-built MCP server",
+        ),
+        (
+            "imbalanced-\nlearn library",
+            "imbalanced-learn library",
+        ),
+        (
+            "end-to-end application",
+            "end-to-end application",
+        ),
+        (
+            "cross-platform development",
+            "cross-platform development",
+        ),
+    ],
+)
+def test_hyphenated_pdf_line_repair(
+    raw,
+    expected,
+):
+
+    assert clean_text(raw) == expected
+
+
+def test_preserve_short_skills():
+
+    resume = """
+SKILLS
+C
+R
+Go
+AI
+ML
+C#
+"""
+
+    chunks = chunk_resume(resume)
+
+    actual = {
+        chunk.text
+        for chunk in chunks
+    }
+
+    assert actual == {
+        "C",
+        "R",
+        "Go",
+        "AI",
+        "ML",
+        "C#",
+    }
+
+
+def test_wrapped_bullet_with_uppercase_acronym():
+
+    resume = """
+PROJECTS
+Machine Learning Pipeline
+- Built a predictive maintenance system covering the full cycle from
+EDA to model evaluation.
+"""
+
+    chunks = chunk_resume(resume)
+
+    assert any(
+        "from EDA to model evaluation."
+        in chunk.text
+        for chunk in chunks
+    )
+
+
+def test_project_claim_preserved_after_chunking():
+
+    resume = """
+PROJECTS
+Repository Analysis Agent GitHub ↗
+- Built an MCP server exposing 5 tools.
+- Achieved 45/45 correct evaluation results.
+- Reduced space complexity from O(N) to O(1).
+"""
+
+    chunks = chunk_resume(resume)
+
+    claims = [
+        chunk
+        for chunk in chunks
+        if chunk.is_claim
+    ]
+
+    assert len(claims) == 3
+
+    assert all(
+        "Repository Analysis Agent"
+        in chunk.text
+        for chunk in claims
+    )
+
+    assert all(
+        "GitHub ↗" not in chunk.text
+        for chunk in claims
+    )
+
+
+def test_improved_chunking_schema_compatibility():
+
+    from agent.tools import ResumeChunk
+
+    resume = """
+SUMMARY
+Asha Rao
+asha@example.com | LinkedIn | GitHub
+
+AI Engineer experienced in machine learning.
+
+EDUCATION & SKILLS
+Example University
+Languages: Python, SQL
+
+PROJECTS
+Document Assistant GitHub ↗
+- Built a RAG system processing 2000 PDFs.
+"""
+
+    records = to_records(
+        chunk_resume(resume)
+    )
+
+    converted = [
+        ResumeChunk(**record)
+        for record in records
+    ]
+
+    assert len(converted) == len(records)
+
+    assert all(
+        set(record) == {
+            "id",
+            "section",
+            "text",
+            "is_claim",
+        }
+        for record in records
+    )

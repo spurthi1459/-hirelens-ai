@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-
 from dataclasses import dataclass
 
 from ingest.claims import is_claim
@@ -15,8 +14,12 @@ MAX_CHUNK_CHARS = 500
 MAX_CHUNKS = 300
 
 
-SECTION_ALIASES = {
+# ==============================================
+# SECTION DEFINITIONS
+# ==============================================
 
+
+SECTION_ALIASES = {
     "summary": {
         "summary",
         "profile",
@@ -26,7 +29,6 @@ SECTION_ALIASES = {
         "about me",
         "professional profile",
     },
-
     "experience": {
         "experience",
         "work experience",
@@ -38,7 +40,6 @@ SECTION_ALIASES = {
         "work history",
         "relevant experience",
     },
-
     "projects": {
         "projects",
         "personal projects",
@@ -48,7 +49,6 @@ SECTION_ALIASES = {
         "selected projects",
         "project experience",
     },
-
     "skills": {
         "skills",
         "technical skills",
@@ -59,7 +59,6 @@ SECTION_ALIASES = {
         "programming skills",
         "technical expertise",
     },
-
     "education": {
         "education",
         "academic background",
@@ -67,7 +66,6 @@ SECTION_ALIASES = {
         "qualifications",
         "educational qualifications",
     },
-
     "certifications": {
         "certifications",
         "certificates",
@@ -75,7 +73,6 @@ SECTION_ALIASES = {
         "training",
         "certifications and training",
     },
-
     "achievements": {
         "achievements",
         "awards",
@@ -84,7 +81,6 @@ SECTION_ALIASES = {
         "honours",
         "awards and achievements",
     },
-
     "personal": {
         "personal details",
         "personal information",
@@ -92,12 +88,10 @@ SECTION_ALIASES = {
         "contact details",
         "contact information",
     },
-
     "references": {
         "references",
         "professional references",
     },
-
     "other": {
         "publications",
         "volunteering",
@@ -106,6 +100,14 @@ SECTION_ALIASES = {
         "extracurricular activities",
         "interests",
         "languages",
+    },
+    "education_skills": {
+        "education and skills",
+        "education and technical skills",
+        "skills and education",
+        "technical skills and education",
+        "education skills",
+        "education and certifications and skills",
     },
 }
 
@@ -123,6 +125,11 @@ CONNECTORS = {
     "via", "from", "into", "over",
     "across", "through",
 }
+
+
+# ==============================================
+# CONTACT AND SOCIAL LINK PATTERNS
+# ==============================================
 
 
 EMAIL_RE = re.compile(
@@ -148,6 +155,34 @@ PHONE_RE = re.compile(
 )
 
 
+SOCIAL_ONLY_RE = re.compile(
+    r"^(?:(?:linkedin|github|gitlab|"
+    r"portfolio|website|email|phone)"
+    r"\s*[\u2197|,;:/\-\s]*)+$",
+    re.IGNORECASE,
+)
+
+
+SOCIAL_SUFFIX_RE = re.compile(
+    r"\s+(?:github|gitlab|linkedin|"
+    r"portfolio|website)\s*\u2197\s*$",
+    re.IGNORECASE,
+)
+
+
+NAME_RE = re.compile(
+    r"^[^\W\d_]+(?:[.'-][^\W\d_]+)*"
+    r"(?:\s+[^\W\d_]+"
+    r"(?:[.'-][^\W\d_]+)*){1,4}$",
+    re.UNICODE,
+)
+
+
+# ==============================================
+# CONTENT CLASSIFICATION PATTERNS
+# ==============================================
+
+
 BULLET_RE = re.compile(
     r"^(?:-\s+|\d+[.)]\s+)"
 )
@@ -158,15 +193,119 @@ DESCRIPTION_RE = re.compile(
     r"built|developed|implemented|"
     r"designed|created|worked|"
     r"trained|deployed|optimized|"
-    r"reduced|improved|used|"
-    r"managed|led|automated|"
+    r"optimised|reduced|improved|"
+    r"used|managed|led|automated|"
     r"responsible|integrated|"
-    r"processed|evaluated|"
-    r"achieved|performed|"
-    r"analyzed|analysed|wrote"
+    r"processed|evaluated|achieved|"
+    r"performed|analyzed|analysed|"
+    r"wrote|engineered|diagnosed|"
+    r"fixed|delivered|supported|"
+    r"handled|maintained|tested|"
+    r"validated|generated|"
+    r"collaborated|assisted|"
+    r"contributed|conducted|"
+    r"researched|developing"
     r")\b",
     re.IGNORECASE,
 )
+
+
+TECH_STACK_RE = re.compile(
+    r"^(?:"
+    r"tech(?:nology)? stack|"
+    r"technologies(?: used)?|"
+    r"tools(?: used)?|"
+    r"technical stack|"
+    r"stack"
+    r")\s*:",
+    re.IGNORECASE,
+)
+
+
+SKILL_LABEL_RE = re.compile(
+    r"^(?:"
+    r"languages|programming languages|"
+    r"technical skills|skills|"
+    r"agentic systems|agentic ai|"
+    r"genai|generative ai|"
+    r"rag\s*(?:&|and)\s*retrieval|"
+    r"frameworks|libraries|"
+    r"frameworks\s*(?:&|and)\s*libraries|"
+    r"databases|backend|frontend|"
+    r"cloud|devops|"
+    r"devops\s*(?:&|and)\s*tools|"
+    r"tools|technologies|"
+    r"machine learning|deep learning|"
+    r"data science|computer vision|"
+    r"nlp|ai\s*(?:&|and)\s*ml|"
+    r"platforms|operating systems"
+    r")\s*:",
+    re.IGNORECASE,
+)
+
+
+CERTIFICATION_RE = re.compile(
+    r"\b(?:"
+    r"certification|certificate|"
+    r"certified|credential"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+EDUCATION_RE = re.compile(
+    r"\b(?:"
+    r"university|college|school|"
+    r"institute|bachelor|master|"
+    r"degree|diploma|cgpa|gpa|"
+    r"b\.?\s?tech|m\.?\s?tech|"
+    r"b\.?\s?e|m\.?\s?e|"
+    r"b\.?\s?sc|m\.?\s?sc|"
+    r"ph\.?\s?d|bca|mca|mba"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+ROLE_RE = re.compile(
+    r"\b(?:"
+    r"engineer|developer|intern|"
+    r"consultant|analyst|scientist|"
+    r"researcher|architect|manager|"
+    r"specialist|trainee|associate|"
+    r"designer|administrator|"
+    r"lead|assistant"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+YEAR_RE = re.compile(
+    r"\b(?:19|20)\d{2}\b"
+)
+
+
+MONTH_RE = re.compile(
+    r"\b(?:"
+    r"jan(?:uary)?|feb(?:ruary)?|"
+    r"mar(?:ch)?|apr(?:il)?|may|"
+    r"jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|"
+    r"oct(?:ober)?|nov(?:ember)?|"
+    r"dec(?:ember)?|present|current"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+TITLE_SEPARATOR_RE = re.compile(
+    r"\s(?:[-\u2013\u2014|])\s"
+)
+
+
+# ==============================================
+# CHUNK SCHEMA
+# ==============================================
 
 
 @dataclass(frozen=True)
@@ -176,6 +315,32 @@ class Chunk:
     section: str
     text: str
     is_claim: bool
+
+
+# ==============================================
+# CONTACT FILTERING
+# ==============================================
+
+
+def has_contact_details(line: str) -> bool:
+
+    if EMAIL_RE.search(line):
+        return True
+
+    if URL_RE.search(line):
+        return True
+
+    for match in PHONE_RE.finditer(line):
+
+        digits = sum(
+            char.isdigit()
+            for char in match.group()
+        )
+
+        if 10 <= digits <= 15:
+            return True
+
+    return False
 
 
 def scrub_contact(line: str) -> str:
@@ -209,7 +374,116 @@ def scrub_contact(line: str) -> str:
         line,
     )
 
+    line = line.strip(" |,;")
+
+    if SOCIAL_ONLY_RE.fullmatch(line):
+        return ""
+
+    line = SOCIAL_SUFFIX_RE.sub(
+        "",
+        line,
+    )
+
     return line.strip(" |,;")
+
+
+def looks_like_name(line: str) -> bool:
+
+    line = line.strip()
+
+    if len(line) > 70:
+        return False
+
+    if heading_for(line) is not None:
+        return False
+
+    if ROLE_RE.search(line):
+        return False
+
+    if DESCRIPTION_RE.match(line):
+        return False
+
+    if not NAME_RE.fullmatch(line):
+        return False
+
+    words = line.split()
+
+    return all(
+        word[0].isupper()
+        for word in words
+    )
+
+
+def remove_candidate_header(
+    text: str,
+) -> str:
+    """
+    Remove probable candidate-name lines next to
+    contact details near the beginning of a resume.
+
+    Avoid removing arbitrary capitalized text.
+    """
+
+    lines = text.split("\n")
+
+    remove_indices = set()
+
+    scan_limit = min(
+        len(lines),
+        15,
+    )
+
+    for index in range(scan_limit):
+
+        line = lines[index].strip()
+
+        if not has_contact_details(line):
+            continue
+
+        # Inspect up to two preceding lines.
+        for previous_index in range(
+            index - 1,
+            max(-1, index - 3),
+            -1,
+        ):
+
+            previous = lines[
+                previous_index
+            ].strip()
+
+            if not previous:
+                continue
+
+            if looks_like_name(previous):
+
+                remove_indices.add(
+                    previous_index
+                )
+
+            break
+
+        # Handle names and contact information
+        # appearing on the same line.
+        cleaned = scrub_contact(line)
+
+        if looks_like_name(cleaned):
+
+            remove_indices.add(index)
+
+        elif not cleaned:
+
+            remove_indices.add(index)
+
+    return "\n".join(
+        line
+        for index, line in enumerate(lines)
+        if index not in remove_indices
+    )
+
+
+# ==============================================
+# SECTION DETECTION
+# ==============================================
 
 
 def heading_for(line: str) -> str | None:
@@ -230,7 +504,13 @@ def heading_for(line: str) -> str | None:
         line.lower(),
     )
 
-    key = key.replace("&", "and")
+    key = re.sub(
+        r"\s*[&/]\s*",
+        " and ",
+        key,
+    )
+
+    key = " ".join(key.split())
 
     for section, aliases in SECTION_ALIASES.items():
 
@@ -256,7 +536,10 @@ def split_sections(
 
         if heading is not None:
 
-            if any(x.strip() for x in buffer):
+            if any(
+                item.strip()
+                for item in buffer
+            ):
 
                 sections.append(
                     (current, buffer)
@@ -270,13 +553,95 @@ def split_sections(
 
             buffer.append(line)
 
-    if any(x.strip() for x in buffer):
+    if any(
+        item.strip()
+        for item in buffer
+    ):
 
         sections.append(
             (current, buffer)
         )
 
     return sections
+
+
+def classify_combined_section(
+    lines: list[str],
+) -> list[tuple[str, list[str]]]:
+    """
+    Separate education, certifications and skills
+    inside a combined resume section.
+    """
+
+    result = []
+
+    current = "education"
+
+    buffer = []
+
+    for raw in lines:
+
+        line = raw.strip()
+
+        if not line:
+            continue
+
+        body = BULLET_RE.sub(
+            "",
+            line,
+            count=1,
+        ).strip()
+
+        if SKILL_LABEL_RE.match(body):
+
+            section = "skills"
+
+        elif TECH_STACK_RE.match(body):
+
+            section = "skills"
+
+        elif CERTIFICATION_RE.search(body):
+
+            section = "certifications"
+
+        elif EDUCATION_RE.search(body):
+
+            section = "education"
+
+        elif current == "certifications":
+
+            section = "certifications"
+
+        else:
+
+            section = current
+
+        if section != current:
+
+            if buffer:
+
+                result.append(
+                    (current, buffer)
+                )
+
+            buffer = []
+
+            current = section
+
+        buffer.append(body)
+
+    if buffer:
+
+        result.append(
+            (current, buffer)
+        )
+
+    return result
+
+
+# ==============================================
+# TITLE AND CONTINUATION DETECTION
+# ==============================================
 
 
 def continues_previous(
@@ -287,10 +652,18 @@ def continues_previous(
     if not previous or not current:
         return False
 
+    if TECH_STACK_RE.match(current):
+        return False
+
+    if is_experience_title(current):
+        return False
+
     if current[0].islower():
         return True
 
-    if previous.rstrip().endswith(","):
+    if previous.rstrip().endswith(
+        (",", "-", ";")
+    ):
         return True
 
     last_word = (
@@ -299,24 +672,106 @@ def continues_previous(
         .strip(",;:")
     )
 
-    return last_word in CONNECTORS
+    if last_word in CONNECTORS:
+        return True
+
+    # PDF extraction can wrap a sentence
+    # before an uppercase acronym.
+    if not previous.rstrip().endswith(
+        (".", "?", "!")
+    ):
+
+        if not looks_like_title(current):
+            return True
+
+        if current.endswith(
+            (".", "?", "!")
+        ):
+            return True
+
+    return False
 
 
-def looks_like_title(line: str) -> bool:
+def is_experience_title(
+    line: str,
+) -> bool:
 
-    if len(line) > 120:
+    if len(line) > 250:
         return False
 
-    if len(line.split()) > 12:
+    if BULLET_RE.match(line):
         return False
 
-    if line.endswith((".", "?", "!")):
+    if TECH_STACK_RE.match(line):
         return False
 
     if DESCRIPTION_RE.match(line):
         return False
 
+    if not ROLE_RE.search(line):
+        return False
+
+    if line.endswith(
+        (".", "?", "!")
+    ):
+        return False
+
+    has_year = bool(
+        YEAR_RE.search(line)
+    )
+
+    has_month = bool(
+        MONTH_RE.search(line)
+    )
+
+    has_separator = bool(
+        TITLE_SEPARATOR_RE.search(line)
+    )
+
+    return (
+        has_year
+        or has_month
+        or has_separator
+    )
+
+
+def looks_like_title(line: str) -> bool:
+
+    if not line:
+        return False
+
+    if BULLET_RE.match(line):
+        return False
+
+    if TECH_STACK_RE.match(line):
+        return False
+
+    if DESCRIPTION_RE.match(line):
+        return False
+
+    if is_experience_title(line):
+        return True
+
+    if len(line) > 160:
+        return False
+
+    if len(line.split()) > 16:
+        return False
+
+    if line.endswith(
+        (".", "?", "!", ";", ",")
+    ):
+        return False
+
+    if line[0].islower():
+        return False
+
     return True
+
+
+# ==============================================
+# SECTION-AWARE CHUNKING
+# ==============================================
 
 
 def chunk_section(
@@ -324,22 +779,19 @@ def chunk_section(
     lines: list[str],
 ) -> list[str]:
 
-    if section == "skills":
-
-        return [
-            BULLET_RE.sub("", line.strip())
-            for line in lines
-            if line.strip()
-        ]
-
     if section in {
+        "skills",
         "education",
         "certifications",
         "achievements",
     }:
 
         return [
-            BULLET_RE.sub("", line.strip())
+            BULLET_RE.sub(
+                "",
+                line.strip(),
+                count=1,
+            )
             for line in lines
             if line.strip()
         ]
@@ -354,15 +806,14 @@ def chunk_section(
 
     last_was_bullet = False
 
-    def flush_paragraph() -> None:
+    def add_content(body: str) -> None:
 
-        nonlocal paragraph
         nonlocal title_used
 
-        if not paragraph:
-            return
+        body = body.strip()
 
-        body = " ".join(paragraph)
+        if not body:
+            return
 
         if title:
 
@@ -376,6 +827,17 @@ def chunk_section(
 
             chunks.append(body)
 
+    def flush_paragraph() -> None:
+
+        nonlocal paragraph
+
+        if not paragraph:
+            return
+
+        add_content(
+            " ".join(paragraph)
+        )
+
         paragraph = []
 
     def flush_unused_title() -> None:
@@ -388,13 +850,25 @@ def chunk_section(
 
             title_used = True
 
-    for raw in lines:
+    for index, raw in enumerate(lines):
 
         line = raw.strip()
 
         if not line:
 
             flush_paragraph()
+
+            last_was_bullet = False
+
+            continue
+
+        # Technology stacks belong to the current
+        # company or project, not a new title.
+        if TECH_STACK_RE.match(line):
+
+            flush_paragraph()
+
+            add_content(line)
 
             last_was_bullet = False
 
@@ -413,19 +887,65 @@ def chunk_section(
             if not body:
                 continue
 
-            if title:
-
-                chunks.append(
-                    f"{title}: {body}"
-                )
-
-                title_used = True
-
-            else:
-
-                chunks.append(body)
+            add_content(body)
 
             last_was_bullet = True
+
+            continue
+
+        # Explicit experience boundaries take
+        # precedence over continuation heuristics.
+        if (
+            section == "experience"
+            and is_experience_title(line)
+        ):
+
+            flush_paragraph()
+
+            flush_unused_title()
+
+            title = line
+
+            title_used = False
+
+            last_was_bullet = False
+
+            continue
+
+        # A project title immediately followed
+        # by a bullet starts a new project.
+        next_line = ""
+
+        for upcoming in lines[index + 1:]:
+
+            if upcoming.strip():
+
+                next_line = upcoming.strip()
+
+                break
+
+        if (
+            section == "projects"
+            and looks_like_title(line)
+            and BULLET_RE.match(next_line)
+            and (
+                not last_was_bullet
+                or not chunks
+                or chunks[-1].rstrip().endswith(
+                    (".", "?", "!")
+                )
+            )
+        ):
+
+            flush_paragraph()
+
+            flush_unused_title()
+
+            title = line
+
+            title_used = False
+
+            last_was_bullet = False
 
             continue
 
@@ -445,7 +965,10 @@ def chunk_section(
         last_was_bullet = False
 
         if (
-            section in {"experience", "projects"}
+            section in {
+                "experience",
+                "projects",
+            }
             and looks_like_title(line)
         ):
 
@@ -466,6 +989,11 @@ def chunk_section(
     flush_unused_title()
 
     return chunks
+
+
+# ==============================================
+# CHUNK SIZE MANAGEMENT
+# ==============================================
 
 
 def split_long(
@@ -525,18 +1053,45 @@ def split_long(
     return parts
 
 
+# ==============================================
+# MAIN RESUME CHUNKING PIPELINE
+# ==============================================
+
+
 def chunk_resume(
     text: str,
 ) -> list[Chunk]:
 
     text = clean_text(text)
 
+    text = remove_candidate_header(text)
+
     scrubbed = "\n".join(
         scrub_contact(line)
         for line in text.split("\n")
     )
 
-    sections = split_sections(scrubbed)
+    raw_sections = split_sections(
+        scrubbed
+    )
+
+    sections = []
+
+    for section, lines in raw_sections:
+
+        if section == "education_skills":
+
+            sections.extend(
+                classify_combined_section(
+                    lines
+                )
+            )
+
+        else:
+
+            sections.append(
+                (section, lines)
+            )
 
     chunks = []
 
@@ -570,7 +1125,19 @@ def chunk_resume(
 
             for part in split_long(piece):
 
-                if len(part) < 3:
+                minimum_length = (
+                    1
+                    if section == "skills"
+                    else 3
+                )
+
+                if len(part) < minimum_length:
+                    continue
+
+                if not any(
+                    char.isalnum()
+                    for char in part
+                ):
                     continue
 
                 key = (
@@ -590,14 +1157,31 @@ def chunk_resume(
                         "number of chunks."
                     )
 
+                # Technology stack listings are
+                # context, not achievements.
+                is_stack = bool(
+                    TECH_STACK_RE.match(part)
+                    or re.search(
+                        r":\s*(?:tech stack|"
+                        r"technology stack|"
+                        r"technologies|tools used)\s*:",
+                        part,
+                        re.IGNORECASE,
+                    )
+                )
+
                 chunks.append(
                     Chunk(
                         id=f"c{len(chunks) + 1}",
                         section=section,
                         text=part,
-                        is_claim=is_claim(
-                            part,
-                            section,
+                        is_claim=(
+                            False
+                            if is_stack
+                            else is_claim(
+                                part,
+                                section,
+                            )
                         ),
                     )
                 )
@@ -610,13 +1194,11 @@ def to_records(
 ) -> list[dict]:
 
     return [
-
         {
             "id": chunk.id,
             "section": chunk.section,
             "text": chunk.text,
             "is_claim": chunk.is_claim,
         }
-
         for chunk in chunks
     ]
