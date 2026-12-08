@@ -36,3 +36,7 @@ dist/
 .DS_Store
 Thumbs.db
 data/reports/
+
+# Private candidate resume data
+data/resumes/generated/
+data/resumes/uploads/
