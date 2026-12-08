@@ -880,3 +880,80 @@ def test_encrypted_pdf_rejected(tmp_path):
     ):
 
         extract_text(path)
+
+        # ==============================================
+# Batch 1.1 — Technical claim regression tests
+# ==============================================
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        (
+            "Built an MCP server exposing 5 tools",
+            True,
+        ),
+        (
+            "Designed a 15-question, 45-run evaluation harness",
+            True,
+        ),
+        (
+            "Achieved 45/45 correct with zero fabricated hashes",
+            True,
+        ),
+        (
+            "Fixed a truncation bug improving results from 0/3 to 3/3",
+            True,
+        ),
+        (
+            "Engineered Python log processor for 50GB files",
+            True,
+        ),
+        (
+            "Reduced space complexity from O(N) to O(1)",
+            True,
+        ),
+        (
+            "Evaluated 100,000 sensor readings",
+            True,
+        ),
+        (
+            "Completed 45 evaluation runs with zero failures",
+            True,
+        ),
+        (
+            "Developed using Python 3.11",
+            False,
+        ),
+        (
+            "Implemented GPT-4 integration",
+            False,
+        ),
+        (
+            "Built an application using YOLOv8",
+            False,
+        ),
+        (
+            "Tech Stack: Python, FastAPI, Docker",
+            False,
+        ),
+        (
+            "Worked on a project during 2026",
+            False,
+        ),
+        (
+            "Developed a RAG chatbot using FAISS",
+            False,
+        ),
+        (
+            "Optimized an algorithm",
+            False,
+        ),
+    ],
+)
+def test_technical_claim_regression(text, expected):
+
+    assert is_claim(
+        text,
+        "projects",
+    ) is expected

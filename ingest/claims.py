@@ -62,7 +62,7 @@ METRIC_RE = re.compile(
     r"questions?\b|runs?\b|"
     r"tests?\b|cases?\b|"
     r"failures?\b|errors?\b|"
-    r"readings?\b|features?\b|"
+    r"(?:sensor\s+)?readings?\b|features?\b|"
     r"tokens?\b|commits?\b|"
     r"files?\b|services?\b"
     r")",
