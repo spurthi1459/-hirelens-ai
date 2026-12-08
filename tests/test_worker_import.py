@@ -823,9 +823,9 @@ def test_turn_handling_supports_natural_pauses():
 
     endpointing = options["endpointing"]
 
-    assert endpointing["mode"] == "dynamic"
+    assert endpointing["mode"] == "fixed"
     assert endpointing["min_delay"] == 1.5
-    assert endpointing["max_delay"] == 5.0
+    assert endpointing["max_delay"] == 3.0
 
 
 def test_turn_handling_supports_interruptions():
@@ -837,8 +837,8 @@ def test_turn_handling_supports_interruptions():
 
     assert interruption["enabled"] is True
     assert interruption["mode"] == "vad"
-    assert interruption["min_duration"] == 0.8
-    assert interruption["min_words"] == 0
+    assert interruption["min_duration"] == 1.0
+    assert interruption["min_words"] == 2
 
     assert (
         interruption["discard_audio_if_uninterruptible"]

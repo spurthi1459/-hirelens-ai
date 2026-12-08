@@ -144,3 +144,23 @@ class InterviewTokenResponse(BaseModel):
     participant_identity: str
     token: str
     expires_in: int
+
+
+class TranscriptResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    interview_id: UUID
+    transcript_data: dict
+    created_at: datetime
+    updated_at: datetime
+
+
+class ReportResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    interview_id: UUID
+    report_data: dict
+    created_at: datetime
+    updated_at: datetime

@@ -572,7 +572,9 @@ class InterviewerAgent(Agent):
     # ==================================================
 
     async def on_enter(self) -> None:
-        """Begin without an opening LLM tool call."""
+        """Begin with a deterministic opening question."""
+
+        from agent.opening import build_opening_message
 
         print("\n===== AGENT ENTERED SESSION =====")
 
@@ -596,29 +598,18 @@ class InterviewerAgent(Agent):
         print("First skill:", skill)
         print("Difficulty:", difficulty)
 
-        await self.session.generate_reply(
-            instructions=(
-                "Begin the interview now. "
-                "The application has already checked the "
-                "coverage state, so do not call any tools. "
-                "Greet the candidate briefly. "
-                "Explain that this is a practice interview "
-                "lasting up to 15 minutes. "
-                f"Ask exactly one foundational question "
-                f"about {skill}. "
-                f"Question difficulty: {difficulty}. "
-                "Do not provide the answer. "
-                "Wait for the candidate to answer."
-            ),
-            tool_choice="none",
+        opening = build_opening_message(skill)
+
+        await self.session.say(
+            opening,
+            allow_interruptions=False,
+            add_to_chat_ctx=True,
         )
 
         print("\n===== INITIAL REPLY COMPLETED =====")
 
         self.ready.set()
 
-        # Fallback when the initial reply has completed
-        # before a playback state transition is observed.
         if not self._interviewer_speaking:
             self.on_interviewer_speech_finished()
 

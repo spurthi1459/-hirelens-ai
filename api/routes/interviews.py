@@ -16,11 +16,15 @@ from api.schemas import (
     InterviewCreate,
     InterviewResponse,
     InterviewTokenResponse,
+    TranscriptResponse,
+    ReportResponse,
 )
 
 from api.services import (
     interview_service,
     livekit_service,
+    transcript_service,
+    report_service,
 )
 
 
@@ -41,6 +45,7 @@ def create_interview(
 ):
 
     try:
+
         return interview_service.create_interview(
             db,
             payload,
@@ -126,6 +131,7 @@ def create_interview_token(
         )
 
     try:
+
         result = livekit_service.create_candidate_token(
             interview_id=interview.id,
             room_name=interview.room_name,
@@ -148,3 +154,139 @@ def create_interview_token(
     response.headers["Cache-Control"] = "no-store"
 
     return result
+
+
+@router.get(
+    "/{interview_id}/transcript",
+    response_model=TranscriptResponse,
+)
+def get_interview_transcript(
+    interview_id: UUID,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+
+    interview = interview_service.get_interview(
+        db,
+        interview_id,
+    )
+
+    if interview is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Interview not found.",
+        )
+
+    if interview.status in (
+        "created",
+        "in_progress",
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Interview has not finished.",
+        )
+
+    transcript = transcript_service.get_transcript(
+        db,
+        interview_id,
+    )
+
+    if transcript is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Transcript is not available.",
+        )
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return transcript
+
+
+@router.post(
+    "/{interview_id}/report",
+    response_model=ReportResponse,
+)
+def generate_interview_report(
+    interview_id: UUID,
+    response: Response,
+):
+
+    try:
+
+        report = report_service.generate_and_save_report(
+            interview_id
+        )
+
+    except report_service.ReportInterviewNotFoundError as exc:
+
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        ) from exc
+
+    except (
+        report_service.ReportNotReadyError,
+        report_service.ReportGenerationInProgressError,
+    ) as exc:
+
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+
+    except report_service.ReportGenerationError as exc:
+
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return report
+
+
+@router.get(
+    "/{interview_id}/report",
+    response_model=ReportResponse,
+)
+def get_interview_report(
+    interview_id: UUID,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+
+    interview = interview_service.get_interview(
+        db,
+        interview_id,
+    )
+
+    if interview is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Interview not found.",
+        )
+
+    if interview.status in (
+        "created",
+        "in_progress",
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Interview has not finished.",
+        )
+
+    report = report_service.get_report(
+        db,
+        interview_id,
+    )
+
+    if report is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Report has not been generated.",
+        )
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return report

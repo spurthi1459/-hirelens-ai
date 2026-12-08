@@ -248,15 +248,15 @@ def build_turn_handling_options() -> dict:
 
     return {
         "endpointing": {
-            "mode": "dynamic",
+            "mode": "fixed",
             "min_delay": 1.5,
-            "max_delay": 5.0,
+            "max_delay": 3.0,
         },
         "interruption": {
             "enabled": True,
             "mode": "vad",
-            "min_duration": 0.8,
-            "min_words": 0,
+            "min_duration": 1.0,
+            "min_words": 2,
             "discard_audio_if_uninterruptible": False,
             "resume_false_interruption": True,
         },
@@ -1448,10 +1448,32 @@ async def start_voice_interview(
         state.stop_thinking_time()
 
         try:
-            persistence.save(
+            transcript_path = persistence.save(
                 state,
                 interviewer.end_reason or "session_shutdown",
             )
+
+            if cloud_runtime is not None:
+
+                try:
+                    from agent.cloud_persistence import (
+                        persist_cloud_transcript,
+                    )
+
+                    await persist_cloud_transcript(
+                        cloud_runtime.interview_id,
+                        transcript_path,
+                    )
+
+                except Exception as exc:
+                    print(
+                        "Database transcript persistence failed:",
+                        type(exc).__name__,
+                    )
+                    print(
+                        "Local transcript retained:",
+                        transcript_path,
+                    )
 
         finally:
 
