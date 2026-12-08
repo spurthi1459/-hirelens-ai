@@ -12,6 +12,14 @@ from pydantic import (
 
 SkillPriority = Literal["must", "should", "nice"]
 
+InterviewStatus = Literal[
+    "created",
+    "in_progress",
+    "completed",
+    "cancelled",
+    "failed",
+]
+
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
@@ -45,20 +53,25 @@ class JobCreate(BaseModel):
     @field_validator("title")
     @classmethod
     def validate_title(cls, value: str) -> str:
+
         value = value.strip()
 
         if not value:
-            raise ValueError("Job title cannot be empty.")
+            raise ValueError(
+                "Job title cannot be empty."
+            )
 
         return value
 
     @field_validator("skills")
     @classmethod
     def validate_skills(cls, value):
+
         cleaned = {}
         seen = set()
 
         for skill, priority in value.items():
+
             skill = skill.strip()
 
             if not skill or len(skill) > 100:
@@ -99,3 +112,35 @@ class ResumeResponse(BaseModel):
     chunk_count: int
     chunks: list[ResumeChunkResponse]
     created_at: datetime
+
+
+class InterviewCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: UUID
+    resume_id: UUID
+
+
+class InterviewResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    job_id: UUID
+    resume_id: UUID
+    status: InterviewStatus
+    room_name: str | None
+    end_reason: str | None
+    duration_seconds: float | None
+    created_at: datetime
+    started_at: datetime | None
+    ended_at: datetime | None
+
+
+class InterviewTokenResponse(BaseModel):
+
+    interview_id: UUID
+    server_url: str
+    room_name: str
+    participant_identity: str
+    token: str
+    expires_in: int
