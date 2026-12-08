@@ -2821,13 +2821,17 @@ async def test_lifecycle_failed_save_allows_fallback_retry(
 
     assert ctx.shutdown_reason == "time_cap"
 
-    assert persistence.saved is False
+    assert persistence.saved is True
 
     assert persistence.end_reason == "time_cap"
 
-    assert len(attempts) == 1
+    assert persistence.saved_path is not None
+    assert persistence.saved_path.is_file()
 
-    # Simulate the shutdown fallback retry.
+
+    assert len(attempts) == 2
+
+    # Verify the shutdown fallback does not save again.
     path = persistence.save(
         state,
         interviewer.end_reason or "session_shutdown",
@@ -2854,7 +2858,7 @@ async def test_lifecycle_failed_save_allows_fallback_retry(
 
     output = capsys.readouterr().out
 
-    assert "Transcript save failed" in output
+    assert "Early transcript save failed" in output
 
     assert output.count(
         "===== INTERVIEW SAVED ====="

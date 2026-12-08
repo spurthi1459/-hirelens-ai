@@ -139,6 +139,34 @@ SKIP_REQUEST_PHRASES = {
 }
 
 WITHDRAWAL_PHRASES = {
+    "i want to exit the interview",
+    "i would like to exit the interview",
+    "please exit the interview",
+    "exit the interview",
+    "i want to leave the interview",
+    "i would like to leave the interview",
+    "i want to quit the interview",
+    "i want to discontinue the interview",
+    "can we end the session",
+    "can we stop the session",
+    "i want to exit the session",
+    "i would like to end the session",
+    "i don't want to continue the interview",
+    "i do not want to continue the interview",
+    "i want to withdraw from the interview",
+    "finish the interview",
+    "please finish the interview",
+    "end the interview",
+    "stop the interview",
+    "i want to finish the interview",
+    "i would like to stop the interview",
+    "can we finish the interview",
+    "i want to end the session",
+    "please end the session",
+    "i want to stop the session",
+    "end the session",
+    "stop the session",
+
     "i want to end the interview",
     "i want to stop the interview",
     "i would like to end the interview",
@@ -338,6 +366,117 @@ def verify_quote(
 # ==================================================
 # CANDIDATE REQUEST VERIFICATION
 # ==================================================
+
+def is_contextual_withdrawal(state) -> bool:
+    """Verify withdrawal using the latest candidate message
+    and the immediately preceding interviewer message.
+    """
+
+    latest = state.latest_candidate_utterance()
+
+    if latest is None:
+        return False
+
+    if is_withdrawal_request(latest.text):
+        return True
+
+    normalized = normalize_text(latest.text)
+
+    stop_responses = {
+        "stop here",
+        "please stop",
+        "stop",
+        "end it",
+        "finish it",
+        "let us stop",
+        "i would prefer to stop",
+        "want to stop here",
+        "i want to stop here",
+        "i would like to stop here",
+        "please stop here",
+        "let s stop here",
+    }
+
+    affirmative_responses = {
+        "yes",
+        "yes please",
+        "yeah",
+        "correct",
+        "that is correct",
+    }
+
+    if normalized not in (
+        stop_responses | affirmative_responses
+    ):
+        return False
+
+    previous = None
+
+    for index in range(
+        len(state.utterances) - 1,
+        -1,
+        -1,
+    ):
+        if state.utterances[index] is latest:
+
+            if index > 0:
+                previous = state.utterances[index - 1]
+
+            break
+
+    if previous is None:
+        return False
+
+    if previous.speaker != "interviewer":
+        return False
+
+    prompt = normalize_text(previous.text)
+
+    direct_confirmations = {
+        "do you want to end the interview",
+        "would you like to end the interview",
+        "do you want to stop the interview",
+        "would you like to stop the interview",
+        "are you sure you want to end the interview",
+        "could you please confirm if you would like to end the interview",
+        "could you confirm if you would like to end the interview",
+        "please confirm if you want to end the interview",
+        "would you prefer to stop here",
+    }
+
+    if prompt in direct_confirmations:
+        return True
+
+    # A yes/no answer is ambiguous when the interviewer
+    # offers both continuing and stopping.
+    if normalized not in stop_responses:
+        return False
+
+    continue_options = (
+        "continue with the interview",
+        "continue the interview",
+        "continue with our last question",
+        "continue with the current question",
+    )
+
+    stop_options = (
+        "stop here",
+        "end the interview",
+        "stop the interview",
+    )
+
+    return (
+        "?" in previous.text
+        and any(
+            option in prompt
+            for option in continue_options
+        )
+        and any(
+            option in prompt
+            for option in stop_options
+        )
+    )
+
 
 def is_withdrawal_request(text: str) -> bool:
 
@@ -977,7 +1116,7 @@ class InterviewToolbox:
                 "as a non-answer."
             )
 
-        if is_withdrawal_request(latest.text):
+        if is_contextual_withdrawal(self.state):
 
             return {
                 "error": (
@@ -1202,7 +1341,7 @@ class InterviewToolbox:
                 "Use update_coverage instead."
             )
 
-        if is_withdrawal_request(latest.text):
+        if is_contextual_withdrawal(self.state):
 
             return {
                 "error": (
@@ -1597,7 +1736,7 @@ class InterviewToolbox:
                 if (
                     latest is None
                     or turn != latest.turn
-                    or not is_withdrawal_request(latest.text)
+                    or not is_contextual_withdrawal(self.state)
                 ):
 
                     return {

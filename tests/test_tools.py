@@ -1,3 +1,4 @@
+import pytest
 from agent.state import InterviewState
 from agent import policy
 from agent.tools import (
@@ -2359,3 +2360,112 @@ def test_coverage_snapshot_contains_skip_history():
     assert history[0]["question"] == "What is a decorator?"
     assert history[0]["quote"] == "Skip this question"
     assert history[0]["turn"] == 1
+
+    # ==================================================
+# NATURAL WITHDRAWAL REGRESSION TESTS
+# ==================================================
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Finish the interview.",
+        "End the interview.",
+        "Stop the interview.",
+        "Please finish the interview.",
+        "I want to end the session.",
+    ],
+)
+def test_natural_withdrawal_ends_interview(phrase):
+
+    s, tb = make()
+
+    ask(s, "Python")
+    say(s, phrase)
+
+    result = tb.end_interview(
+        reason="Candidate requested withdrawal",
+        candidate_requested=True,
+        quote=phrase,
+    )
+
+    assert result["ended"] is True
+    assert result["reason"] == "candidate_requested"
+
+    assert s.phase == "ended"
+    assert s.answered_count() == 0
+    assert s.skipped_count() == 0
+
+    assert (
+        s.non_answer_turns[s.turn_count]
+        == "candidate_requested"
+    )
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Finish the interview.",
+        "End the interview.",
+        "Stop the interview.",
+        "I want to end the session.",
+    ],
+)
+def test_withdrawal_cannot_receive_technical_score(phrase):
+
+    s, tb = make()
+
+    ask(s, "Python")
+    say(s, phrase)
+
+    result = tb.update_coverage(
+        skill="Python",
+        level="weak",
+        vague=True,
+        quote=phrase,
+        demonstrated_depth=False,
+    )
+
+    assert not result.get("ok")
+    assert "error" in result
+
+    assert (
+        result["suggested_next"]["action"]
+        == "wrap_up"
+    )
+
+    assert (
+        result["suggested_next"]["reason"]
+        == "candidate_requested"
+    )
+
+    assert s.answered_count() == 0
+    assert s.phase != "ended"
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "The application should end the session.",
+        "A generator stops when exhausted.",
+        "I don't want to end the interview.",
+        "Stop iteration is an exception.",
+    ],
+)
+def test_technical_statements_cannot_end_interview(phrase):
+
+    s, tb = make()
+
+    ask(s, "Python")
+    say(s, phrase)
+
+    result = tb.end_interview(
+        reason="Candidate requested withdrawal",
+        candidate_requested=True,
+        quote=phrase,
+    )
+
+    assert result["ended"] is False
+    assert s.phase != "ended"
+    assert s.answered_count() == 0
+    assert s.non_answer_turns == {}

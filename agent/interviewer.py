@@ -30,6 +30,7 @@ from agent.prompts import build_instructions
 from agent.state import InterviewState
 from agent.tools import (
     InterviewToolbox,
+    is_contextual_withdrawal,
     KeywordResumeIndex,
     ResumeChunk,
 )
@@ -142,20 +143,51 @@ class InterviewerAgent(Agent):
 
     @staticmethod
     def _looks_like_question(text: str) -> bool:
-        """Distinguish assessment prompts from acknowledgements.
-
-        This is a lightweight safeguard, not a semantic
-        question classifier.
-        """
+        """Distinguish assessment questions from conversation management."""
 
         if not text.strip():
+            return False
+
+        normalized = re.sub(
+            r"[^\w\s]",
+            " ",
+            text.casefold(),
+        )
+
+        normalized = " ".join(normalized.split())
+
+        withdrawal_confirmations = {
+            "do you want to end the interview",
+            "would you like to end the interview",
+            "do you want to stop the interview",
+            "would you like to stop the interview",
+            "are you sure you want to end the interview",
+            "would you prefer to stop here",
+        }
+
+        if normalized in withdrawal_confirmations:
+            return False
+
+        continue_options = (
+            "continue with the interview",
+            "continue the interview",
+        )
+
+        stop_options = (
+            "stop here",
+            "end the interview",
+            "stop the interview",
+        )
+
+        if (
+            any(option in normalized for option in continue_options)
+            and any(option in normalized for option in stop_options)
+        ):
             return False
 
         if "?" in text:
             return True
 
-        # Support technical prompts that do not end
-        # with a question mark.
         pattern = (
             r"(?:^|[.!]\s+)"
             r"(?:what|why|how|when|where|which|"
@@ -401,6 +433,38 @@ class InterviewerAgent(Agent):
     # TRANSCRIPT AND LIVEKIT EVENT RECORDING
     # ==================================================
 
+    def _handle_verified_withdrawal(self) -> bool:
+        """Terminate verified withdrawal without an LLM call."""
+
+        if self.finished.is_set():
+            return True
+
+        if not is_contextual_withdrawal(self.state):
+            return False
+
+        latest = self.state.latest_candidate_utterance()
+
+        if latest is None:
+            return False
+
+        result = self.toolbox.end_interview(
+            reason="Candidate requested withdrawal",
+            candidate_requested=True,
+            quote=latest.text,
+        )
+
+        if not result.get("ended"):
+            print("Automatic withdrawal refused:", result)
+            return False
+
+        print("\n===== AUTOMATIC WITHDRAWAL DETECTED =====")
+        print("Candidate message:", latest.text)
+
+        self._accept_termination(result)
+
+        return True
+
+
     def attach(self, session) -> None:
         """Attach conversation and speech event handlers.
 
@@ -446,6 +510,9 @@ class InterviewerAgent(Agent):
                 )
                 print("Turn:", self.state.turn_count)
                 print("Text:", text)
+
+                if self._handle_verified_withdrawal():
+                    return
 
             elif role == "assistant":
 
@@ -653,6 +720,50 @@ class InterviewerAgent(Agent):
     # TOOL 4: UPDATE COVERAGE
     # ==================================================
 
+    async def _attach_resume_context(
+        self,
+        result: dict,
+    ) -> None:
+        """Attach resume evidence after a resolved assessment."""
+
+        import asyncio
+
+        from agent.resume_context import build_resume_context
+
+        if not result.get("ok"):
+            return
+
+        if self.state.phase == "ended":
+            return
+
+        next_action = result.get("suggested_next", {})
+
+        if next_action.get("action") != "ask":
+            return
+
+        context = await asyncio.to_thread(
+            build_resume_context,
+            self.toolbox,
+            next_action,
+        )
+
+        if self.state.phase == "ended":
+            return
+
+        if context is not None:
+            result["resume_context"] = context
+
+            print("\n===== AUTOMATIC RESUME RETRIEVAL =====")
+            print("Skill:", context["skill"])
+            print("Query:", context["query"])
+            print(
+                "Retrieved chunks:",
+                [
+                    item["chunk_id"]
+                    for item in context["evidence"]
+                ],
+            )
+
     @function_tool()
     async def update_coverage(
         self,
@@ -737,6 +848,8 @@ class InterviewerAgent(Agent):
             )
         ):
             self._pending_question = None
+
+        await self._attach_resume_context(result)
 
         print("\n===== UPDATE COVERAGE RESULT =====")
         print("Tool result:", result)
@@ -832,6 +945,8 @@ class InterviewerAgent(Agent):
                 # Schedule the next question if the
                 # policy authorizes one.
                 self.prepare_next_action(next_action)
+
+                await self._attach_resume_context(result)
 
             elif validated_reason == "thinking_request":
 
@@ -1030,6 +1145,8 @@ def build_interviewer(
     job_path: str | Path,
     resume_path: str | Path,
     interview_id: str = "demo",
+    *,
+    enable_semantic: bool = False,
 ) -> tuple[InterviewerAgent, InterviewState]:
     """Load job and resume data and initialize the agent."""
 
@@ -1039,16 +1156,29 @@ def build_interviewer(
         )
     )
 
-    resume_data = json.loads(
-        Path(resume_path).read_text(
-            encoding="utf-8"
+    if enable_semantic:
+        from ingest.interview_index import (
+            InterviewResumeIndex,
         )
-    )
 
-    chunks = [
-        ResumeChunk(**chunk)
-        for chunk in resume_data
-    ]
+        resume_index = InterviewResumeIndex(
+            resume_path,
+            enable_semantic=True,
+        )
+
+    else:
+        resume_data = json.loads(
+            Path(resume_path).read_text(
+                encoding="utf-8"
+            )
+        )
+
+        chunks = [
+            ResumeChunk(**chunk)
+            for chunk in resume_data
+        ]
+
+        resume_index = KeywordResumeIndex(chunks)
 
     state = InterviewState.from_job(
         interview_id,
@@ -1056,8 +1186,6 @@ def build_interviewer(
         "resume-1",
         job["skills"],
     )
-
-    resume_index = KeywordResumeIndex(chunks)
 
     toolbox = InterviewToolbox(
         state,

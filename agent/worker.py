@@ -440,6 +440,12 @@ def save_interview_state(
     return path
 
 
+from agent.checkpoints import (
+    InterviewCheckpoint,
+    run_checkpoint_loop,
+)
+
+
 class TranscriptPersistence:
     """Save the final transcript once per interview."""
 
@@ -1117,6 +1123,18 @@ async def run_interview_lifecycle(
     if persistence is None:
         persistence = TranscriptPersistence(interview_id)
 
+    checkpoint = InterviewCheckpoint(
+        interview_id,
+        TRANSCRIPT_DIR / "checkpoints",
+    )
+
+    checkpoint_task = asyncio.create_task(
+        run_checkpoint_loop(
+            checkpoint,
+            state,
+        )
+    )
+
     try:
         await monitor_interview(
             session,
@@ -1175,6 +1193,30 @@ async def run_interview_lifecycle(
 
         state.stop_thinking_time()
 
+        checkpoint_task.cancel()
+
+        try:
+            await checkpoint_task
+
+        except asyncio.CancelledError:
+            pass
+
+        # Preserve the assessment before potentially
+        # slow audio and session cleanup.
+        try:
+            persistence.save(
+                state,
+                interviewer.end_reason or "session_shutdown",
+            )
+
+            checkpoint.remove()
+
+        except Exception as exc:
+            print(
+                "Early transcript save failed:",
+                exc,
+            )
+
         try:
             await asyncio.wait_for(
                 session.aclose(),
@@ -1192,6 +1234,8 @@ async def run_interview_lifecycle(
                 state,
                 interviewer.end_reason or "session_shutdown",
             )
+
+            checkpoint.remove()
 
         except Exception as exc:
             print(
@@ -1230,11 +1274,23 @@ async def entrypoint(ctx: JobContext):
     print("\n===== VOICE INTERVIEW STARTING =====")
     print("Interview ID:", interview_id)
 
-    interviewer, state = build_interviewer(
+    interviewer, state = await asyncio.to_thread(
+        build_interviewer,
         JOB_PATH,
         RESUME_PATH,
         interview_id,
+        enable_semantic=True,
     )
+
+    resume_index = interviewer.toolbox.index
+
+    print("\n===== RESUME INDEX READY =====")
+    print("Resume chunks:", resume_index.chunk_count)
+    print("Semantic available:", resume_index.semantic_available)
+    print("Embedding dimensions:", resume_index.embedding_dimensions)
+
+    if not resume_index.semantic_available:
+        print("Using keyword retrieval fallback.")
 
     stt_options = build_stt_options(
         state.skills
