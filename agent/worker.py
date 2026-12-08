@@ -87,6 +87,14 @@ THINKING_MESSAGES = {
     ),
 }
 
+from agent.cloud_runtime import (
+    CloudInterviewRuntime,
+    parse_dispatch_metadata,
+)
+
+from api.services.livekit_service import AGENT_NAME
+
+
 server = AgentServer()
 
 
@@ -1261,26 +1269,90 @@ async def run_interview_lifecycle(
 # VOICE INTERVIEW ENTRYPOINT
 # ==================================================
 
-@server.rtc_session()
+@server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext):
-    """Create and run one voice interview."""
+    """Initialize a console or cloud interview."""
 
     validate_environment()
-
     configure_interview_limits()
 
-    interview_id = f"interview-{uuid4().hex}"
+    cloud_runtime = None
 
-    print("\n===== VOICE INTERVIEW STARTING =====")
-    print("Interview ID:", interview_id)
+    try:
 
-    interviewer, state = await asyncio.to_thread(
-        build_interviewer,
-        JOB_PATH,
-        RESUME_PATH,
-        interview_id,
-        enable_semantic=True,
-    )
+        if ctx.is_fake_job():
+
+            interview_id = f"interview-{uuid4().hex}"
+
+            interviewer, state = await asyncio.to_thread(
+                build_interviewer,
+                JOB_PATH,
+                RESUME_PATH,
+                interview_id,
+                enable_semantic=True,
+            )
+
+        else:
+
+            interview_uuid = parse_dispatch_metadata(
+                ctx.job.metadata,
+                ctx.job.room.name,
+            )
+
+            interview_id = str(interview_uuid)
+
+            cloud_runtime = CloudInterviewRuntime(
+                interview_uuid,
+                ctx.job.room.name,
+            )
+
+            interviewer, state = (
+                await cloud_runtime.initialize()
+            )
+
+        print("\n===== VOICE INTERVIEW STARTING =====")
+        print("Interview ID:", interview_id)
+        print(
+            "Mode:",
+            "cloud" if cloud_runtime else "console",
+        )
+
+        await start_voice_interview(
+            ctx,
+            interview_id,
+            interviewer,
+            state,
+            cloud_runtime=cloud_runtime,
+        )
+
+    except BaseException:
+
+        if cloud_runtime is not None:
+
+            try:
+                await cloud_runtime.finalize(
+                    end_reason="worker_startup_failed",
+                    force_failed=True,
+                )
+
+            except Exception as exc:
+                print(
+                    "Database finalization failed:",
+                    type(exc).__name__,
+                )
+
+        raise
+
+
+async def start_voice_interview(
+    ctx: JobContext,
+    interview_id: str,
+    interviewer,
+    state,
+    *,
+    cloud_runtime=None,
+):
+    """Start the existing voice interview engine."""
 
     resume_index = interviewer.toolbox.index
 
@@ -1375,10 +1447,32 @@ async def entrypoint(ctx: JobContext):
 
         state.stop_thinking_time()
 
-        persistence.save(
-            state,
-            interviewer.end_reason or "session_shutdown",
-        )
+        try:
+            persistence.save(
+                state,
+                interviewer.end_reason or "session_shutdown",
+            )
+
+        finally:
+
+            if cloud_runtime is not None:
+
+                try:
+                    await cloud_runtime.finalize(
+                        end_reason=(
+                            interviewer.end_reason
+                            or "session_shutdown"
+                        ),
+                        duration_seconds=(
+                            persistence.elapsed_minutes * 60
+                        ),
+                    )
+
+                except Exception as exc:
+                    print(
+                        "Database finalization failed:",
+                        type(exc).__name__,
+                    )
 
     ctx.add_shutdown_callback(
         shutdown_callback
@@ -1387,6 +1481,9 @@ async def entrypoint(ctx: JobContext):
     # Preserve the existing overall interview timer.
     # Thinking time does not extend this deadline.
     state.started_at = time.time()
+
+    if cloud_runtime is not None:
+        cloud_runtime.mark_started()
 
     await session.start(
         agent=interviewer,
