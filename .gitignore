@@ -1,42 +1,37 @@
-# Environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# Virtual environments
 .venv/
 .venv_backup/
-
-# Python cache
 __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
 
-# Interview transcripts and recordings
 data/transcripts/
+data/reports/
+data/resumes/generated/
+data/resumes/uploads/
+
 console-recordings/
 *.wav
 *.mp3
 
-# Build artifacts
 build/
 dist/
 *.egg-info/
 
-# IDE settings
+node_modules/
+*.tsbuildinfo
+frontend/coverage/
+frontend/.vite/
+
+/cloud_test.html
+
 .vscode/
 .idea/
-
-# Logs
 *.log
-
-# OS files
 .DS_Store
 Thumbs.db
-data/reports/
-
-# Private candidate resume data
-data/resumes/generated/
-data/resumes/uploads/
