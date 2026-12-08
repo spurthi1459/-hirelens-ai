@@ -1,8 +1,12 @@
 from fastapi import FastAPI, Response, status
 
-from api.config import get_settings
 from api.database import check_database
-from api.schemas import HealthResponse, ReadinessResponse
+from api.schemas import (
+    HealthResponse,
+    ReadinessResponse,
+)
+from api.routes.jobs import router as jobs_router
+from api.routes.resumes import router as resumes_router
 
 
 app = FastAPI(
@@ -14,6 +18,10 @@ app = FastAPI(
         "evidence-based evaluation."
     ),
 )
+
+
+app.include_router(jobs_router)
+app.include_router(resumes_router)
 
 
 @app.get("/")
@@ -50,6 +58,7 @@ def health():
     },
 )
 def readiness(response: Response):
+
     if check_database():
         return ReadinessResponse(
             status="ready",

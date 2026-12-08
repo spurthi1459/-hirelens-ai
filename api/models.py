@@ -38,10 +38,10 @@ class Job(Base):
         default="",
     )
 
-    skills: Mapped[list] = mapped_column(
+    skills: Mapped[dict[str, str]] = mapped_column(
         JSONB,
         nullable=False,
-        default=list,
+        default=dict,
     )
 
     created_at: Mapped[datetime] = mapped_column(
