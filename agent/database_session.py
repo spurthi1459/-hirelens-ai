@@ -254,4 +254,12 @@ def resolve_terminal_status(
     if not end_reason:
         return "failed"
 
+    if end_reason in (
+        "question_delivery_failed",
+        "llm_provider_failure",
+        "session_shutdown",
+        "worker_startup_failed",
+    ):
+        return "failed"
+
     return "completed"

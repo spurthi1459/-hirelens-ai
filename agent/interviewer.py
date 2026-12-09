@@ -40,6 +40,11 @@ from agent.dimensions import (
     validate_interview_difficulty,
 )
 from agent.dimension_policy import select_dimension
+from agent.question_recovery import (
+    is_complete_question,
+    build_recovery_question,
+    MAX_RECOVERY_ATTEMPTS,
+)
 
 
 class InterviewerAgent(Agent):
@@ -77,6 +82,9 @@ class InterviewerAgent(Agent):
         # Policy-selected question waiting to be spoken.
         self._pending_question: dict | None = None
 
+        self._question_recovery_required = False
+        self._question_recovery_attempts = 0
+
         self._attached = False
 
         # Runtime speech state.
@@ -100,6 +108,8 @@ class InterviewerAgent(Agent):
 
         action_type = action.get("action")
 
+        self._question_recovery_required = False
+        self._question_recovery_attempts = 0
         self._pending_question = None
 
         if self.state.phase in ("wrap_up", "ended"):
@@ -157,6 +167,60 @@ class InterviewerAgent(Agent):
         # thinking-time playback request.
         self._waiting_question_number = None
         self._restart_thinking_after_playback = False
+
+    @property
+    def question_recovery_required(self) -> bool:
+        """Whether a pending question needs recovery."""
+
+        return (
+            self._question_recovery_required
+            and self._pending_question is not None
+            and not self.finished.is_set()
+            and self.state.phase not in ("wrap_up", "ended")
+        )
+
+    def prepare_recovery_question(self) -> str | None:
+        """Prepare one deterministic replacement question."""
+
+        if not self.question_recovery_required:
+            return None
+
+        if self._question_recovery_attempts >= MAX_RECOVERY_ATTEMPTS:
+            return None
+
+        if self.state.question_count() >= policy.MAX_QUESTIONS:
+            return None
+
+        if (
+            self.state.elapsed_minutes(self.toolbox.clock())
+            >= policy.MAX_MINUTES
+        ):
+            return None
+
+        pending = self._pending_question
+
+        question = build_recovery_question(
+            skill=pending["skill"],
+            difficulty=pending["difficulty"],
+            previous_questions=[
+                item.text
+                for item in self.state.question_history
+            ],
+        )
+
+        self._question_recovery_attempts += 1
+
+        # Generic recovery cannot verify a specific resume claim.
+        pending["resume_claim_id"] = None
+
+        # Describe the actual fallback assessment objective.
+        pending["dimension"] = (
+            "foundational"
+            if pending["difficulty"] == 1
+            else "practical"
+        )
+
+        return question
 
     @staticmethod
     def _looks_like_question(text: str) -> bool:
@@ -222,7 +286,11 @@ class InterviewerAgent(Agent):
             )
         )
 
-    def _record_pending_question(self, text: str) -> None:
+    def _record_pending_question(
+        self,
+        text: str,
+        interrupted: bool = False,
+    ) -> None:
         """Record a policy-authorized assessment question."""
 
         if self._pending_question is None:
@@ -248,6 +316,19 @@ class InterviewerAgent(Agent):
         if not self._looks_like_question(text):
             return
 
+        if not is_complete_question(
+            text,
+            interrupted=interrupted,
+        ):
+            self._question_recovery_required = True
+
+            print(
+                "Incomplete or interrupted question rejected:",
+                text,
+            )
+
+            return
+
         pending = self._pending_question
 
         record = self.state.record_question(
@@ -261,6 +342,7 @@ class InterviewerAgent(Agent):
 
         # Consume the pending decision exactly once.
         self._pending_question = None
+        self._question_recovery_required = False
 
         # Start the thinking timer after playback.
         self._waiting_question_number = record.number
@@ -534,6 +616,18 @@ class InterviewerAgent(Agent):
                 if self._handle_verified_withdrawal():
                     return
 
+                # A response to an undelivered question is not
+                # technical evidence or a valid question skip.
+                if self._pending_question is not None:
+                    self._question_recovery_required = True
+
+                    self.state.mark_non_answer(
+                        self.state.turn_count,
+                        "audio_issue",
+                    )
+
+                    return
+
             elif role == "assistant":
 
                 self.state.add_utterance(
@@ -552,7 +646,12 @@ class InterviewerAgent(Agent):
                     self.closing_delivered.set()
                     return
 
-                self._record_pending_question(text)
+                self._record_pending_question(
+                    text,
+                    interrupted=bool(
+                        getattr(ev.item, "interrupted", False)
+                    ),
+                )
 
                 # Handle cases where the conversation item
                 # arrives after playback has completed.
@@ -702,6 +801,16 @@ class InterviewerAgent(Agent):
         Do not call merely to confirm suggested_next
         after a successful assessment or non-answer.
         """
+
+        if self.question_recovery_required:
+            return {
+                "ok": False,
+                "error": "question_delivery_incomplete",
+                "suggested_next": {
+                    "action": "wait_for_answer",
+                    "reason": "question_recovery",
+                },
+            }
 
         print("\n===== GET COVERAGE STATE CALLED =====")
 
@@ -919,6 +1028,16 @@ class InterviewerAgent(Agent):
                 automatically demonstrate advanced depth.
         """
 
+        if self.question_recovery_required:
+            return {
+                "ok": False,
+                "error": "question_delivery_incomplete",
+                "suggested_next": {
+                    "action": "wait_for_answer",
+                    "reason": "question_recovery",
+                },
+            }
+
         print("\n===== UPDATE COVERAGE CALLED =====")
         print("Skill:", skill)
         print("Level:", level)
@@ -1009,6 +1128,16 @@ class InterviewerAgent(Agent):
                 requests, skip requests and unfinished
                 speech fragments.
         """
+
+        if self.question_recovery_required:
+            return {
+                "ok": False,
+                "error": "question_delivery_incomplete",
+                "suggested_next": {
+                    "action": "wait_for_answer",
+                    "reason": "question_recovery",
+                },
+            }
 
         print("\n===== HANDLE NON-ANSWER CALLED =====")
         print("Reason:", reason)

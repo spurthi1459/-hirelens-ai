@@ -2905,3 +2905,389 @@ async def test_short_answer_after_incomplete_fragment():
 
 
 
+
+
+# ==================================================
+# QUESTION DELIVERY RECOVERY TESTS
+# ==================================================
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Thank you. What is retrieval-augmented",
+        "How would you handle a situation where",
+        "Can you explain the purpose of",
+    ],
+)
+def test_incomplete_question_preserves_pending_metadata(text):
+
+    agent, state, session = make()
+
+    prepare_question(
+        agent,
+        skill="RAG / retrieval",
+    )
+
+    pending = agent._pending_question.copy()
+
+    emit_assistant(session, text)
+
+    assert state.question_count() == 0
+    assert agent._pending_question == pending
+    assert agent._question_recovery_required is True
+
+
+def test_interrupted_question_is_not_registered():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    event = item(
+        "assistant",
+        "What is a Python generator?",
+    )
+
+    event.item.interrupted = True
+
+    session.emit(
+        "conversation_item_added",
+        event,
+    )
+
+    assert state.question_count() == 0
+    assert agent._pending_question is not None
+    assert agent._question_recovery_required is True
+
+
+def test_completed_recovery_question_registered_once():
+
+    agent, state, session = make()
+
+    prepare_question(
+        agent,
+        skill="RAG / retrieval",
+    )
+
+    emit_assistant(
+        session,
+        "Thank you. What is retrieval-augmented",
+    )
+
+    assert state.question_count() == 0
+
+    complete_question = (
+        "What is retrieval-augmented generation?"
+    )
+
+    emit_assistant(
+        session,
+        complete_question,
+    )
+
+    assert state.question_count() == 1
+
+    question = state.latest_question()
+
+    assert question.text == complete_question
+    assert question.skill == "RAG / retrieval"
+    assert question.difficulty == 1
+
+    assert agent._pending_question is None
+    assert agent._question_recovery_required is False
+
+    emit_assistant(
+        session,
+        complete_question,
+    )
+
+    assert state.question_count() == 1
+
+
+def test_recovery_preserves_assessment_dimension():
+
+    agent, state, session = make()
+
+    agent.prepare_next_action({
+        "action": "ask",
+        "skill": "Python",
+        "difficulty": 2,
+        "mode": "harder",
+        "dimension": "practical",
+    })
+
+    emit_assistant(
+        session,
+        "How would you process a",
+    )
+
+    assert state.question_count() == 0
+
+    emit_assistant(
+        session,
+        "How would you process a large file?",
+    )
+
+    question = state.latest_question()
+
+    assert question.dimension == "practical"
+    assert question.difficulty == 2
+    assert question.mode == "harder"
+
+
+def test_new_policy_action_clears_recovery_flag():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(
+        session,
+        "What is the purpose of",
+    )
+
+    assert agent._question_recovery_required
+
+    agent.prepare_next_action({
+        "action": "wrap_up",
+        "reason": "time_cap",
+    })
+
+    assert agent._pending_question is None
+    assert agent._question_recovery_required is False
+
+
+def test_rejected_question_does_not_start_thinking_timer():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(
+        session,
+        "What is a",
+    )
+
+    agent.on_interviewer_speech_finished()
+
+    assert state.question_count() == 0
+    assert agent._waiting_question_number is None
+
+
+# ==================================================
+# AUTOMATIC QUESTION RECOVERY TESTS
+# ==================================================
+
+
+def test_recovery_attempt_is_bounded():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(session, "What is a")
+
+    first = agent.prepare_recovery_question()
+    second = agent.prepare_recovery_question()
+
+    assert first is not None
+    assert first.endswith("?")
+    assert second is None
+    assert state.question_count() == 0
+
+
+def test_recovery_fallback_preserves_skill_and_difficulty():
+
+    agent, state, session = make()
+
+    agent.prepare_next_action({
+        "action": "ask",
+        "skill": "FastAPI",
+        "difficulty": 2,
+        "mode": "harder",
+        "dimension": "technical_depth",
+    })
+
+    emit_assistant(session, "How would you handle")
+
+    question = agent.prepare_recovery_question()
+
+    assert question is not None
+    assert "FastAPI" in question
+
+    emit_assistant(session, question)
+
+    record = state.latest_question()
+
+    assert record.skill == "FastAPI"
+    assert record.difficulty == 2
+    assert record.dimension == "practical"
+    assert record.mode == "harder"
+
+
+def test_recovery_removes_unverified_resume_claim():
+
+    agent, state, session = make()
+
+    agent.prepare_next_action({
+        "action": "ask",
+        "skill": "Python",
+        "difficulty": 2,
+        "mode": "harder",
+        "dimension": "resume_claim",
+    })
+
+    agent._pending_question["resume_claim_id"] = "c27"
+
+    emit_assistant(session, "How did you implement")
+
+    question = agent.prepare_recovery_question()
+
+    assert question is not None
+
+    emit_assistant(session, question)
+
+    record = state.latest_question()
+
+    assert record.resume_claim_id is None
+    assert record.dimension == "practical"
+
+
+def test_recovery_not_required_for_completed_question():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(
+        session,
+        "What is a Python generator?",
+    )
+
+    assert not agent.question_recovery_required
+    assert agent.prepare_recovery_question() is None
+
+
+def test_recovery_respects_time_limit():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(session, "What is a")
+
+    state.started_at -= (
+        policy.MAX_MINUTES + 1
+    ) * 60
+
+    assert agent.prepare_recovery_question() is None
+
+
+def test_recovery_respects_withdrawal():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(session, "What is a")
+
+    emit_candidate(
+        session,
+        "I want to end the interview",
+    )
+
+    assert agent.finished.is_set()
+    assert not agent.question_recovery_required
+    assert agent.prepare_recovery_question() is None
+
+
+def test_candidate_response_to_fragment_is_not_assessed():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(session, "What is a")
+
+    emit_candidate(session, "Could you repeat that?")
+
+    assert state.question_count() == 0
+    assert state.answered_count() == 0
+    assert state.skipped_count() == 0
+    assert not state.needs_judgment()
+    assert agent.question_recovery_required
+
+
+def test_recovery_question_registered_exactly_once():
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(session, "What is a")
+
+    question = agent.prepare_recovery_question()
+
+    emit_assistant(session, question)
+    emit_assistant(session, question)
+
+    assert state.question_count() == 1
+    assert not agent.question_recovery_required
+
+
+# ==================================================
+# RECOVERY TOOL PROTECTION
+# ==================================================
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reason, quote",
+    [
+        ("skip_request", "Skip this question"),
+        ("repeat_request", "Could you repeat that?"),
+        ("audio_issue", "I could not hear you"),
+        ("thinking_request", "Give me some time"),
+        ("conversation", "Thank you"),
+        ("clarification_request", "What do you mean?"),
+        ("incomplete_answer", "It is a"),
+    ],
+)
+async def test_non_answer_tool_preserves_recovery(
+    reason,
+    quote,
+):
+
+    agent, state, session = make()
+
+    prepare_question(agent)
+
+    emit_assistant(
+        session,
+        "What is a",
+    )
+
+    pending = agent._pending_question.copy()
+
+    emit_candidate(session, quote)
+
+    result = await agent.handle_non_answer(
+        reason=reason,
+        quote=quote,
+    )
+
+    assert result["ok"] is False
+
+    assert result["error"] == (
+        "question_delivery_incomplete"
+    )
+
+    assert agent._pending_question == pending
+
+    assert agent.question_recovery_required
+
+    assert state.question_count() == 0
+    assert state.answered_count() == 0
+    assert state.skipped_count() == 0
+    assert not state.needs_judgment()

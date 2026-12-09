@@ -660,6 +660,112 @@ def can_deliver_message(
 
 
 # ==================================================
+# QUESTION RECOVERY
+# ==================================================
+
+async def deliver_recovery_question(
+    session,
+    interviewer,
+) -> bool:
+    """Attempt deterministic question recovery once."""
+
+    if not interviewer.question_recovery_required:
+        return False
+
+    if not can_deliver_message(session, interviewer):
+        return False
+
+    question = interviewer.prepare_recovery_question()
+
+    if question is None:
+        return False
+
+    remaining_seconds = (
+        policy.MAX_MINUTES
+        - interviewer.state.elapsed_minutes(
+            interviewer.toolbox.clock()
+        )
+    ) * 60
+
+    if remaining_seconds <= 0:
+        return False
+
+    try:
+        completed = await speak_message(
+            session,
+            question,
+            timeout=min(15.0, remaining_seconds),
+            allow_interruptions=False,
+            add_to_chat_ctx=True,
+        )
+
+    except asyncio.CancelledError:
+        raise
+
+    except Exception as exc:
+        print(
+            "Question recovery playback failed:",
+            type(exc).__name__,
+        )
+        return False
+
+    if not completed:
+        return False
+
+    if interviewer.finished.is_set():
+        return False
+
+    return not interviewer.question_recovery_required
+
+
+def finish_failed_delivery(interviewer, reason):
+    """Stop assessment without inventing candidate evidence."""
+
+    if interviewer.finished.is_set():
+        return
+
+    interviewer.end_reason = reason
+    interviewer.state.phase = "ended"
+    interviewer.state.stop_thinking_time()
+    interviewer.finished.set()
+
+
+def attach_delivery_events(session, interviewer):
+    """Observe provider failures and session closure."""
+
+    @session.on("error")
+    def on_delivery_error(event):
+
+        error = event.error
+
+        if getattr(error, "type", None) != "llm_error":
+            return
+
+        if getattr(error, "recoverable", False):
+            return
+
+        if interviewer.finished.is_set():
+            return
+
+        if interviewer._pending_question is not None:
+            interviewer._question_recovery_required = True
+
+        else:
+            finish_failed_delivery(
+                interviewer,
+                "llm_provider_failure",
+            )
+
+    @session.on("close")
+    def on_delivery_close(event):
+
+        finish_failed_delivery(
+            interviewer,
+            "session_shutdown",
+        )
+
+
+# ==================================================
 # THINKING REMINDERS
 # ==================================================
 
@@ -848,6 +954,24 @@ async def deliver_closing_message(
 ):
     """Coordinate normal or forced interview closing."""
 
+    if interviewer.end_reason == "session_shutdown":
+        return
+
+    if interviewer.end_reason in (
+        "question_delivery_failed",
+        "llm_provider_failure",
+    ):
+
+        await interrupt_session(session)
+
+        await speak_message(
+            session,
+            "A technical issue has interrupted the interview. "
+            "Your completed responses will be preserved.",
+        )
+
+        return
+
     if interviewer.end_reason == "time_cap":
 
         try:
@@ -948,6 +1072,7 @@ async def monitor_interview(
     warning_sent = False
 
     speech_task = None
+    recovery_task = False
 
     # Prevent immediate repeated attempts when a
     # reminder fails or is interrupted.
@@ -1015,12 +1140,23 @@ async def monitor_interview(
                     speech_task is not None
                     and speech_task.done()
                 ):
-                    await asyncio.gather(
+                    results = await asyncio.gather(
                         speech_task,
                         return_exceptions=True,
                     )
 
                     speech_task = None
+
+                    if recovery_task:
+                        recovery_task = False
+
+                        if results[0] is not True:
+                            if interviewer.question_recovery_required:
+                                finish_failed_delivery(
+                                    interviewer,
+                                    "question_delivery_failed",
+                                )
+                                break
 
                 # Never overlap application messages.
                 if speech_task is None:
@@ -1034,7 +1170,26 @@ async def monitor_interview(
                     # PRIORITY 2: TIME WARNING
                     # ----------------------------------
 
-                    if warning_due:
+                    if getattr(
+                        interviewer,
+                        "question_recovery_required",
+                        False,
+                    ):
+
+                        if can_deliver_message(
+                            session,
+                            interviewer,
+                        ):
+                            recovery_task = True
+
+                            speech_task = asyncio.create_task(
+                                deliver_recovery_question(
+                                    session,
+                                    interviewer,
+                                )
+                            )
+
+                    elif warning_due:
 
                         if can_deliver_message(
                             session,
@@ -1420,6 +1575,7 @@ async def start_voice_interview(
     )
 
     interviewer.attach(session)
+    attach_delivery_events(session, interviewer)
 
     lifecycle_task = None
 
