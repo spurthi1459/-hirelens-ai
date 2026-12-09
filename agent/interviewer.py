@@ -35,6 +35,12 @@ from agent.tools import (
     ResumeChunk,
 )
 
+from agent.dimensions import (
+    validate_dimension,
+    validate_interview_difficulty,
+)
+from agent.dimension_policy import select_dimension
+
 
 class InterviewerAgent(Agent):
 
@@ -120,20 +126,30 @@ class InterviewerAgent(Agent):
                 f"Unknown question skill: {skill}"
             )
 
-        if difficulty not in (1, 2, 3):
-            raise ValueError(
-                f"Invalid question difficulty: {difficulty}"
-            )
+        validate_interview_difficulty(difficulty)
 
         if mode not in ("new", "follow_up", "harder"):
             raise ValueError(
                 f"Invalid question mode: {mode}"
             )
 
+        dimension = action.get("dimension")
+
+        if dimension is None:
+            dimension = select_dimension(
+                self.state,
+                skill,
+                difficulty,
+                mode,
+            )
+
+        dimension = validate_dimension(dimension)
+
         self._pending_question = {
             "skill": skill,
             "difficulty": difficulty,
             "mode": mode,
+            "dimension": dimension,
         }
 
         # A new question supersedes any previous
@@ -238,6 +254,7 @@ class InterviewerAgent(Agent):
             difficulty=pending["difficulty"],
             text=text,
             mode=pending["mode"],
+            dimension=pending["dimension"],
         )
 
         # Consume the pending decision exactly once.
@@ -251,6 +268,7 @@ class InterviewerAgent(Agent):
         print("Question number:", record.number)
         print("Skill:", record.skill)
         print("Difficulty:", record.difficulty)
+        print("Dimension:", record.dimension)
         print("Mode:", record.mode)
         print("Text:", record.text)
         print(

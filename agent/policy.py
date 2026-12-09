@@ -18,6 +18,9 @@ from agent.state import (
     InterviewState,
 )
 
+from agent.dimension_policy import select_dimension
+from agent.dimensions import MAX_INTERVIEW_DIFFICULTY
+
 
 # ==================================================
 # INTERVIEW CONFIGURATION
@@ -35,7 +38,7 @@ END_REQUIRES = ("must", "should")
 
 # New interviews are limited to easy and moderate questions.
 # Historical difficulty-3 records remain supported.
-MAX_DIFFICULTY = 2
+MAX_DIFFICULTY = MAX_INTERVIEW_DIFFICULTY
 
 MAX_QUESTIONS_PER_SKILL = 5
 
@@ -650,6 +653,7 @@ def apply_skip(
 # ==================================================
 
 def _ask(
+    state: InterviewState,
     name: str,
     skill,
     mode: str,
@@ -661,6 +665,13 @@ def _ask(
         "skill": name,
 
         "mode": mode,
+
+        "dimension": select_dimension(
+            state,
+            name,
+            skill.difficulty,
+            mode,
+        ),
 
         "difficulty": skill.difficulty,
 
@@ -774,8 +785,7 @@ def suggested_next(
 
         name, skill = clarification_pending[0]
 
-        return _ask(
-            name,
+        return _ask(state, name,
             skill,
             skill.pending_mode,
         )
@@ -786,8 +796,7 @@ def suggested_next(
 
         name, skill = required_untested[0]
 
-        return _ask(
-            name,
+        return _ask(state, name,
             skill,
             "new",
         )
@@ -805,8 +814,7 @@ def suggested_next(
 
         name, skill = required_pending[0]
 
-        return _ask(
-            name,
+        return _ask(state, name,
             skill,
             skill.pending_mode,
         )
@@ -816,8 +824,7 @@ def suggested_next(
 
         name, skill = optional_untested[0]
 
-        return _ask(
-            name,
+        return _ask(state, name,
             skill,
             "new",
         )
@@ -827,8 +834,7 @@ def suggested_next(
 
         name, skill = optional_pending[0]
 
-        return _ask(
-            name,
+        return _ask(state, name,
             skill,
             skill.pending_mode,
         )

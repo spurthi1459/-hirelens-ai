@@ -268,65 +268,84 @@ def test_prompt_explains_skill_priorities():
     assert "do not independently skip or reorder skills" in LOW
 
 
-def test_prompt_supports_three_difficulty_levels():
+def test_prompt_supports_two_difficulty_levels():
     assert "difficulty 1: easy" in LOW
     assert "difficulty 2: moderate" in LOW
-    assert "difficulty 3: difficult" in LOW
-    assert "start with an easy question" in LOW
-    assert "never skip directly from easy to difficult" in LOW
+    assert "difficulty 3: difficult" not in LOW
+
+    assert "never ask difficulty 3 questions" in LOW
+
+    assert (
+        "moderate is the maximum interview difficulty"
+        in LOW
+    )
+
     assert "never independently increase difficulty" in LOW
+
+    assert "freshers and junior engineers" in LOW
 
 
 def test_prompt_allows_easy_to_moderate_progression():
     assert (
-        "an ok or strong non-vague answer can justify "
-        "moving from easy to moderate"
+        "an ok or strong non-vague easy answer can justify "
+        "moving to moderate difficulty"
         in LOW
     )
+
     assert (
         "weak answers do not justify difficulty escalation"
         in LOW
     )
+
     assert (
         "vague answers may require targeted clarification "
         "at the current difficulty"
         in LOW
     )
 
+    assert (
+        "strong moderate answers do not authorize further "
+        "difficulty escalation"
+        in LOW
+    )
 
-def test_prompt_requires_depth_for_difficult_questions():
+
+def test_prompt_records_depth_without_difficult_questions():
     assert "demonstrated_depth: true or false" in LOW
-    assert "a strong answer alone is not sufficient" in LOW
+
     assert (
-        "the candidate must demonstrate relevant "
-        "advanced technical depth"
+        "record demonstrated depth without increasing "
+        "difficulty beyond moderate"
         in LOW
     )
-    assert "demonstrated_depth must be true" in LOW
-    assert "the policy engine must authorize escalation" in LOW
-    assert (
-        "never ask a difficult question unless the policy "
-        "explicitly selects difficulty 3"
-        in LOW
-    )
+
+    assert "the policy engine controls difficulty progression" in LOW
+
+    assert "never independently increase difficulty" in LOW
+
+    assert "never ask difficulty 3 questions" in LOW
 
 
 def test_prompt_separates_answer_quality_from_depth():
     assert "demonstrated_depth is separate from level" in LOW
+
     assert (
         "a candidate may give a strong answer without "
-        "demonstrating readiness for a difficult question"
+        "demonstrating additional technical depth"
         in LOW
     )
+
     assert (
         "one sufficiently meaningful indicator may be enough"
         in LOW
     )
+
     assert (
         "for weak or vague answers, use "
         "demonstrated_depth false"
         in LOW
     )
+
     assert (
         "do not set demonstrated_depth true merely because"
         in LOW

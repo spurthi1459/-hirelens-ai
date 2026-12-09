@@ -514,18 +514,22 @@ def test_invalid_question_skill_is_rejected():
     assert state.question_count() == 0
 
 
-def test_invalid_question_difficulty_is_rejected():
+@pytest.mark.parametrize(
+    "difficulty",
+    [0, 3, 4, -1, True, "2"],
+)
+def test_invalid_question_difficulty_is_rejected(difficulty):
 
     agent, state, session = make()
 
     with pytest.raises(
         ValueError,
-        match="Invalid question difficulty",
+        match="Interview difficulty must be",
     ):
 
         prepare_question(
             agent,
-            difficulty=4,
+            difficulty=difficulty,
         )
 
     assert state.question_count() == 0
