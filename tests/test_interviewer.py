@@ -277,6 +277,11 @@ def test_adaptive_question_records_new_difficulty():
 
     agent, state, session = make()
 
+    # Isolate difficulty progression from skill ordering.
+    for skill in list(state.skills):
+        if skill != "Python":
+            del state.skills[skill]
+
     prepare_question(agent)
 
     emit_assistant(

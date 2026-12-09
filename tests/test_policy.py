@@ -142,7 +142,16 @@ def test_ok_easy_answer_earns_moderate_question():
     assert sk.difficulty == 2
     assert sk.status == "probing"
     assert sk.pending_mode == "harder"
-    assert P.suggested_next(s)["difficulty_label"] == "moderate"
+    assert P.suggested_next(s)["skill"] == "LLM tools"
+
+    cover(s, "LLM tools")
+    cover(s, "Docker")
+
+    next_question = P.suggested_next(s)
+
+    assert next_question["skill"] == "Python"
+    assert next_question["difficulty_label"] == "moderate"
+    assert next_question["mode"] == "harder"
 
 
 def test_strong_easy_answer_earns_moderate_question():
@@ -209,7 +218,16 @@ def test_difficult_only_after_strong_moderate_with_depth():
     assert sk.difficulty == 3
     assert sk.status == "probing"
     assert sk.pending_mode == "harder"
-    assert P.suggested_next(s)["difficulty_label"] == "difficult"
+    assert P.suggested_next(s)["skill"] == "LLM tools"
+
+    cover(s, "LLM tools")
+    cover(s, "Docker")
+
+    next_question = P.suggested_next(s)
+
+    assert next_question["skill"] == "Python"
+    assert next_question["difficulty_label"] == "difficult"
+    assert next_question["mode"] == "harder"
 
 
 def test_ok_moderate_with_depth_does_not_escalate():

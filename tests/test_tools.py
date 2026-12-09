@@ -243,11 +243,12 @@ def test_update_coverage_records_evidence_with_matched_turn():
     assert "difficulty=1" in ev.note
     assert "demonstrated_depth=False" in ev.note
 
-    assert r["suggested_next"]["skill"] == "Python"
+    assert s.skills["Python"].difficulty == 2
+    assert s.skills["Python"].pending_mode == "harder"
 
-    assert r["suggested_next"]["difficulty"] == 2
-
-    assert r["suggested_next"]["mode"] == "harder"
+    assert r["suggested_next"]["skill"] == "LLM tools"
+    assert r["suggested_next"]["difficulty"] == 1
+    assert r["suggested_next"]["mode"] == "new"
 
     assert r["judged_turn"] == 2
 
@@ -742,10 +743,9 @@ def test_update_coverage_allows_retry_after_invalid_quote():
 
     assert sk.pending_mode == "harder"
 
-    assert (
-        second["suggested_next"]["mode"]
-        == "harder"
-    )
+    assert second["suggested_next"]["skill"] == "LLM tools"
+    assert second["suggested_next"]["mode"] == "new"
+    assert second["suggested_next"]["difficulty"] == 1
 
 
 def test_update_coverage_rejects_duplicate_across_skills():
@@ -877,7 +877,7 @@ def test_end_interview_time_cap_with_pending_assessment():
 
 def test_update_coverage_escalates_with_demonstrated_depth():
 
-    s, tb = make()
+    s, tb = make({"Python": "must"})
 
     ask(
         s,

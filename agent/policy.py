@@ -760,11 +760,17 @@ def suggested_next(
         remaining <= len(required_untested)
     )
 
-    # 1. Continue an existing required skill,
-    # provided enough budget remains.
-    if required_pending and not reserve:
+    # 1. Preserve targeted clarification when enough
+    # budget remains for untested required skills.
+    clarification_pending = [
+        item
+        for item in required_pending
+        if item[1].pending_mode == "follow_up"
+    ]
 
-        name, skill = required_pending[0]
+    if clarification_pending and not reserve:
+
+        name, skill = clarification_pending[0]
 
         return _ask(
             name,
@@ -772,7 +778,8 @@ def suggested_next(
             skill.pending_mode,
         )
 
-    # 2. Assess an untested required skill.
+    # 2. Establish foundational coverage before
+    # escalating to deeper technical questions.
     if required_untested:
 
         name, skill = required_untested[0]
@@ -783,8 +790,16 @@ def suggested_next(
             "new",
         )
 
-    # 3. Finish remaining required assessments.
+    # 3. Continue required assessments, balancing
+    # question coverage within each priority group.
     if required_pending:
+
+        required_pending.sort(
+            key=lambda item: (
+                PRIORITY_ORDER[item[1].priority],
+                item[1].questions_asked,
+            )
+        )
 
         name, skill = required_pending[0]
 
