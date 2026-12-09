@@ -1,4 +1,8 @@
 import os
+import asyncio
+import logging
+
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +19,73 @@ from api.routes.resumes import router as resumes_router
 from api.routes.interviews import router as interviews_router
 
 
+from api.services.recovery_service import (
+    run_recovery,
+    RECOVERY_INTERVAL_SECONDS,
+)
+
+
+logger = logging.getLogger(__name__)
+
+
+async def recovery_loop():
+    """Periodically recover expired interview sessions."""
+
+    while True:
+
+        try:
+
+            await asyncio.to_thread(run_recovery)
+
+        except asyncio.CancelledError:
+            raise
+
+        except Exception as exc:
+
+            logger.warning(
+                "Background recovery failed: %s",
+                type(exc).__name__,
+            )
+
+        await asyncio.sleep(
+            RECOVERY_INTERVAL_SECONDS
+        )
+
+
+@asynccontextmanager
+async def lifespan(app):
+
+    enabled = os.getenv(
+        "SESSION_RECOVERY_ENABLED",
+        "false",
+    ).strip().lower() == "true"
+
+    task = None
+
+    if enabled:
+
+        task = asyncio.create_task(
+            recovery_loop()
+        )
+
+    try:
+
+        yield
+
+    finally:
+
+        if task is not None:
+
+            task.cancel()
+
+            await asyncio.gather(
+                task,
+                return_exceptions=True,
+            )
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="HireLens AI",
     version="0.1.0",
     description=(
