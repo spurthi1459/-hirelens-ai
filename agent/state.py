@@ -6,6 +6,11 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Literal, Optional
 
+from agent.dimensions import (
+    AssessmentDimension,
+    validate_dimension,
+)
+
 
 Phase = Literal["intro", "assessing", "wrap_up", "ended"]
 
@@ -334,6 +339,8 @@ class QuestionRecord:
         "harder",
     ] = "new"
 
+    dimension: AssessmentDimension = "unspecified"
+
 
 # ==================================================
 # SKIPPED QUESTION RECORD
@@ -535,6 +542,7 @@ class InterviewState:
         difficulty: int,
         text: str,
         mode: str = "new",
+        dimension: str = "unspecified",
     ) -> QuestionRecord:
 
         if self.phase in ("wrap_up", "ended"):
@@ -573,6 +581,10 @@ class InterviewState:
                 "Question cannot be empty"
             )
 
+        validated_dimension = validate_dimension(
+            dimension
+        )
+
         question = QuestionRecord(
             number=self.question_count() + 1,
             skill=skill,
@@ -580,6 +592,7 @@ class InterviewState:
             text=text,
             turn=self.turn_count,
             mode=mode,
+            dimension=validated_dimension,
         )
 
         self.question_history.append(question)
