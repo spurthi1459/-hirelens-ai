@@ -95,7 +95,17 @@ from agent.cloud_runtime import (
 from api.services.livekit_service import AGENT_NAME
 
 
-server = AgentServer()
+def worker_load(server: AgentServer) -> float:
+    """Advertise full capacity while an interview job is active."""
+    return 1.0 if server.active_jobs else 0.0
+
+
+server = AgentServer(
+    num_idle_processes=0,
+    load_threshold=0.7,
+    load_fnc=worker_load,
+    initialize_process_timeout=60.0,
+)
 
 
 # ==================================================
