@@ -201,7 +201,7 @@ def test_strong_moderate_without_depth_completes_skill():
     assert sk.status == "covered"
 
 
-def test_difficult_only_after_strong_moderate_with_depth():
+def test_strong_moderate_with_depth_completes_skill():
     s = make()
 
     answer(s, "Python", "strong")
@@ -215,19 +215,15 @@ def test_difficult_only_after_strong_moderate_with_depth():
 
     sk = s.skills["Python"]
 
-    assert sk.difficulty == 3
-    assert sk.status == "probing"
-    assert sk.pending_mode == "harder"
-    assert P.suggested_next(s)["skill"] == "LLM tools"
+    assert sk.difficulty == 2
+    assert sk.status == "covered"
+    assert sk.pending_mode is None
+    assert sk.level == "strong"
 
-    cover(s, "LLM tools")
-    cover(s, "Docker")
+    next_action = P.suggested_next(s)
 
-    next_question = P.suggested_next(s)
-
-    assert next_question["skill"] == "Python"
-    assert next_question["difficulty_label"] == "difficult"
-    assert next_question["mode"] == "harder"
+    assert next_action["skill"] == "LLM tools"
+    assert next_action["difficulty"] == 1
 
 
 def test_ok_moderate_with_depth_does_not_escalate():
@@ -246,10 +242,10 @@ def test_ok_moderate_with_depth_does_not_escalate():
     assert s.skills["Python"].status == "covered"
 
 
-def test_difficulty_never_exceeds_three():
+def test_difficulty_never_exceeds_two():
     s = make()
 
-    for _ in range(3):
+    for _ in range(2):
         answer(
             s,
             "Python",
@@ -259,9 +255,23 @@ def test_difficulty_never_exceeds_three():
 
     sk = s.skills["Python"]
 
-    assert sk.difficulty == 3
+    assert sk.difficulty == 2
     assert sk.status == "covered"
     assert sk.pending_mode is None
+
+    with pytest.raises(
+        ValueError,
+        match="already covered",
+    ):
+        answer(
+            s,
+            "Python",
+            "strong",
+            demonstrated_depth=True,
+        )
+
+    assert sk.difficulty == 2
+    assert sk.questions_asked == 2
 
 
 def test_weak_answer_does_not_escalate():
@@ -289,31 +299,30 @@ def test_maximum_five_questions_per_skill():
         demonstrated_depth=True,
     )
 
-    answer(s, "Python", "strong")
-
     sk = s.skills["Python"]
 
-    assert sk.questions_asked == 5
+    assert sk.questions_asked == 4
     assert sk.followups_used == 2
-    assert sk.difficulty == 3
+    assert sk.difficulty == 2
     assert sk.status == "covered"
+
+    assert sk.questions_asked <= P.MAX_QUESTIONS_PER_SKILL
+
+    with pytest.raises(
+        ValueError,
+        match="already covered",
+    ):
+        answer(s, "Python", "strong")
 
 
 # ==================================================
 # FAIR ASSESSMENT
 # ==================================================
 
-def test_weak_advanced_answer_preserves_previous_level():
+def test_weak_moderate_answer_preserves_previous_level():
     s = make()
 
     answer(s, "Python", "strong")
-
-    answer(
-        s,
-        "Python",
-        "strong",
-        demonstrated_depth=True,
-    )
 
     result = answer(s, "Python", "weak")
 
@@ -321,8 +330,8 @@ def test_weak_advanced_answer_preserves_previous_level():
 
     assert sk.level == "strong"
     assert result["latest_level"] == "weak"
-    assert result["assessed_difficulty"] == 3
-    assert len(sk.evidence) == 3
+    assert result["assessed_difficulty"] == 2
+    assert len(sk.evidence) == 2
     assert sk.status == "covered"
 
 

@@ -33,7 +33,9 @@ WARNING_MINUTES = 14.0
 
 END_REQUIRES = ("must", "should")
 
-MAX_DIFFICULTY = 3
+# New interviews are limited to easy and moderate questions.
+# Historical difficulty-3 records remain supported.
+MAX_DIFFICULTY = 2
 
 MAX_QUESTIONS_PER_SKILL = 5
 

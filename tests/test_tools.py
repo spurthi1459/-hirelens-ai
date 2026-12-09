@@ -875,8 +875,7 @@ def test_end_interview_time_cap_with_pending_assessment():
 # ---------- Adaptive difficulty ----------
 
 
-def test_update_coverage_escalates_with_demonstrated_depth():
-
+def test_update_coverage_completes_moderate_with_depth():
     s, tb = make({"Python": "must"})
 
     ask(
@@ -898,7 +897,6 @@ def test_update_coverage_escalates_with_demonstrated_depth():
     )
 
     assert first["ok"]
-
     assert first["suggested_next"]["difficulty"] == 2
 
     ask(
@@ -922,15 +920,13 @@ def test_update_coverage_escalates_with_demonstrated_depth():
     )
 
     assert second["ok"]
-
     assert second["recorded"]["demonstrated_depth"]
 
-    assert second["suggested_next"]["difficulty"] == 3
+    assert s.skills["Python"].difficulty == 2
+    assert s.skills["Python"].status == "covered"
+    assert s.skills["Python"].pending_mode is None
 
-    assert (
-        second["suggested_next"]["difficulty_label"]
-        == "difficult"
-    )
+    assert second["suggested_next"]["action"] == "wrap_up"
 
 
 def test_update_coverage_rejects_invalid_depth():

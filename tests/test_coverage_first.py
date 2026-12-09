@@ -100,12 +100,15 @@ def test_pending_required_skills_are_balanced():
         demonstrated_depth=True,
     )
 
-    assert state.skills["Python"].difficulty == 3
+    assert state.skills["Python"].difficulty == 2
+    assert state.skills["Python"].status == "covered"
+    assert state.skills["Python"].pending_mode is None
 
-    next_question = policy.suggested_next(state)
+    next_action = policy.suggested_next(state)
 
-    assert next_question["skill"] == "LLM tools"
-    assert next_question["difficulty"] == 2
+    assert next_action["skill"] == "LLM tools"
+    assert next_action["difficulty"] == 2
+    assert next_action["mode"] == "harder"
 
 
 def test_targeted_clarification_is_preserved():
