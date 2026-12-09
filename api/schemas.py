@@ -164,3 +164,33 @@ class ReportResponse(BaseModel):
     report_data: dict
     created_at: datetime
     updated_at: datetime
+
+
+class InterviewHistoryItem(BaseModel):
+
+    id: UUID
+    job_id: UUID
+    resume_id: UUID
+    job_title: str
+
+    status: InterviewStatus
+
+    duration_seconds: float | None
+    end_reason: str | None
+
+    created_at: datetime
+    started_at: datetime | None
+    ended_at: datetime | None
+
+    has_transcript: bool
+    has_report: bool
+
+
+class InterviewHistoryResponse(BaseModel):
+
+    items: list[InterviewHistoryItem]
+
+    offset: int
+    limit: int
+
+    has_more: bool

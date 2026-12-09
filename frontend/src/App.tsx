@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+
 import {
   BrowserRouter,
   Routes,
@@ -10,18 +12,52 @@ import {
 import {
   AudioLines,
   ArrowRight,
+  History,
+  LoaderCircle,
 } from 'lucide-react'
 
 import HomePage from './pages/HomePage'
-import SetupPage from './pages/SetupPage'
-import InterviewPage from './pages/InterviewPage'
-import ReportPage from './pages/ReportPage'
+
+const SetupPage = lazy(
+  () => import('./pages/SetupPage'),
+)
+
+const InterviewPage = lazy(
+  () => import('./pages/InterviewPage'),
+)
+
+const ReportPage = lazy(
+  () => import('./pages/ReportPage'),
+)
+
+const HistoryPage = lazy(
+  () => import('./pages/HistoryPage'),
+)
+
+function PageLoading() {
+  return (
+    <div
+      role="status"
+      className="flex min-h-80 flex-col items-center justify-center gap-4 text-slate-400"
+    >
+      <LoaderCircle
+        size={32}
+        className="animate-spin text-teal-400"
+      />
+      Loading page...
+    </div>
+  )
+}
 
 function AppLayout() {
+
   const location = useLocation()
 
   const isInterviewPage =
     location.pathname.startsWith('/interview/')
+
+  const isHistoryPage =
+    location.pathname === '/history'
 
   const brand = (
     <>
@@ -65,13 +101,34 @@ function AppLayout() {
           )}
 
           {!isInterviewPage && (
-            <Link
-              to="/setup"
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-teal-400"
-            >
-              Start Interview
-              <ArrowRight size={16} />
-            </Link>
+
+            <nav className="flex flex-wrap items-center gap-3">
+
+              <Link
+                to="/history"
+                aria-current={
+                  isHistoryPage ? 'page' : undefined
+                }
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
+                  isHistoryPage
+                    ? 'border-teal-500/30 bg-teal-500/10 text-teal-400'
+                    : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <History size={16} />
+                Interview history
+              </Link>
+
+              <Link
+                to="/setup"
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-teal-400"
+              >
+                Start Interview
+                <ArrowRight size={16} />
+              </Link>
+
+            </nav>
+
           )}
 
           {isInterviewPage && (
@@ -90,39 +147,48 @@ function AppLayout() {
 
       <div className="flex-1">
 
-        <Routes>
+        <Suspense fallback={<PageLoading />}>
 
-          <Route
-            path="/"
-            element={<HomePage />}
-          />
+          <Routes>
 
-          <Route
-            path="/setup"
-            element={<SetupPage />}
-          />
+            <Route
+              path="/"
+              element={<HomePage />}
+            />
 
-          <Route
-            path="/interview/:interviewId"
-            element={<InterviewPage />}
-          />
+            <Route
+              path="/setup"
+              element={<SetupPage />}
+            />
 
-          <Route
-            path="/report/:interviewId"
-            element={<ReportPage />}
-          />
+            <Route
+              path="/interview/:interviewId"
+              element={<InterviewPage />}
+            />
 
-          <Route
-            path="*"
-            element={<Navigate to="/" replace />}
-          />
+            <Route
+              path="/report/:interviewId"
+              element={<ReportPage />}
+            />
 
-        </Routes>
+            <Route
+              path="/history"
+              element={<HistoryPage />}
+            />
+
+            <Route
+              path="*"
+              element={<Navigate to="/" replace />}
+            />
+
+          </Routes>
+
+        </Suspense>
 
       </div>
 
       <footer className="border-t border-slate-800 py-6 text-center text-sm text-slate-500">
-        HireLens AI · Evidence-based technical assessment
+        HireLens AI &middot; Evidence-based technical assessment
       </footer>
 
     </div>
@@ -130,6 +196,7 @@ function AppLayout() {
 }
 
 export default function App() {
+
   return (
     <BrowserRouter>
       <AppLayout />

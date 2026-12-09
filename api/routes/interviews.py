@@ -4,6 +4,7 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Query,
     Response,
     status,
 )
@@ -18,6 +19,8 @@ from api.schemas import (
     InterviewTokenResponse,
     TranscriptResponse,
     ReportResponse,
+    InterviewStatus,
+    InterviewHistoryResponse,
 )
 
 from api.services import (
@@ -69,6 +72,40 @@ def create_interview(
             status_code=422,
             detail=str(exc),
         ) from exc
+
+
+@router.get(
+    "",
+    response_model=InterviewHistoryResponse,
+)
+def list_interviews(
+    response: Response,
+    offset: int = Query(
+        default=0,
+        ge=0,
+    ),
+    limit: int = Query(
+        default=10,
+        ge=1,
+        le=100,
+    ),
+    interview_status: InterviewStatus | None = Query(
+        default=None,
+        alias="status",
+    ),
+    db: Session = Depends(get_db),
+):
+
+    result = interview_service.list_interviews(
+        db=db,
+        offset=offset,
+        limit=limit,
+        interview_status=interview_status,
+    )
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return result
 
 
 @router.get(
