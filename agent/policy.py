@@ -516,7 +516,37 @@ def apply_update(
 
         s.pending_mode = "harder"
 
-    # Rule 4: Complete skill assessment.
+    # Rule 4: Allow one additional resume assessment
+    # after satisfactory moderate technical performance.
+    elif (
+        not vague
+        and level in ("ok", "strong")
+        and s.priority == "must"
+        and assessed_difficulty == 2
+        and question is not None
+        and question.skill == skill
+        and question.dimension in (
+            "practical",
+            "problem_solving",
+            "technical_depth",
+        )
+        and sum(
+            q.skill == skill and q.difficulty == 2
+            for q in state.question_history
+        ) == 1
+        and questions_remaining(state) > sum(
+            name != skill
+            and other.status not in RESOLVED_STATUSES
+            for name, other in state.skills.items()
+        )
+        and minutes_remaining(state) > 1.0
+    ):
+
+        s.status = "probing"
+
+        s.pending_mode = "harder"
+
+    # Rule 5: Complete skill assessment.
     else:
 
         s.status = "covered"
@@ -659,6 +689,33 @@ def _ask(
     mode: str,
 ) -> dict:
 
+    dimension = select_dimension(
+        state,
+        name,
+        skill.difficulty,
+        mode,
+    )
+
+    previous_moderate = [
+        question
+        for question in state.question_history
+        if question.skill == name
+        and question.difficulty == 2
+    ]
+
+    if (
+        mode == "harder"
+        and skill.priority == "must"
+        and skill.difficulty == 2
+        and len(previous_moderate) == 1
+        and previous_moderate[0].dimension in (
+            "practical",
+            "problem_solving",
+            "technical_depth",
+        )
+    ):
+        dimension = "resume_claim"
+
     return {
         "action": "ask",
 
@@ -666,12 +723,7 @@ def _ask(
 
         "mode": mode,
 
-        "dimension": select_dimension(
-            state,
-            name,
-            skill.difficulty,
-            mode,
-        ),
+        "dimension": dimension,
 
         "difficulty": skill.difficulty,
 
@@ -807,8 +859,8 @@ def suggested_next(
 
         required_pending.sort(
             key=lambda item: (
-                PRIORITY_ORDER[item[1].priority],
                 item[1].questions_asked,
+                PRIORITY_ORDER[item[1].priority],
             )
         )
 

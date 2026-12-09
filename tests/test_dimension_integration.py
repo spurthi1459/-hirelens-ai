@@ -129,13 +129,14 @@ def test_complete_interview_never_exceeds_moderate():
             "practical",
             "problem_solving",
             "technical_depth",
+            "resume_claim",
         )
 
         assess(state)
 
     assert policy.suggested_next(state)["action"] == "wrap_up"
 
-    assert state.question_count() == 4
+    assert state.question_count() == 5
 
     assert all(
         question.difficulty <= 2

@@ -150,6 +150,7 @@ class InterviewerAgent(Agent):
             "difficulty": difficulty,
             "mode": mode,
             "dimension": dimension,
+            "resume_claim_id": None,
         }
 
         # A new question supersedes any previous
@@ -255,6 +256,7 @@ class InterviewerAgent(Agent):
             text=text,
             mode=pending["mode"],
             dimension=pending["dimension"],
+            resume_claim_id=pending["resume_claim_id"],
         )
 
         # Consume the pending decision exactly once.
@@ -721,6 +723,24 @@ class InterviewerAgent(Agent):
             if not awaiting_answer:
                 self.prepare_next_action(next_action)
 
+                context_result = {
+                    **result,
+                    "ok": True,
+                }
+
+                await self._attach_resume_context(
+                    context_result
+                )
+
+                result["suggested_next"] = (
+                    context_result["suggested_next"]
+                )
+
+                if "resume_context" in context_result:
+                    result["resume_context"] = (
+                        context_result["resume_context"]
+                    )
+
         print("Tool result:", result)
 
         return result
@@ -733,16 +753,18 @@ class InterviewerAgent(Agent):
         self,
         result: dict,
     ) -> None:
-        """Attach resume evidence after a resolved assessment."""
+        """Attach context to an authorized assessment question."""
 
         import asyncio
 
-        from agent.resume_context import build_resume_context
+        from agent.assessment_context import (
+            build_assessment_context,
+        )
 
         if not result.get("ok"):
             return
 
-        if self.state.phase == "ended":
+        if self.state.phase in ("wrap_up", "ended"):
             return
 
         next_action = result.get("suggested_next", {})
@@ -750,28 +772,102 @@ class InterviewerAgent(Agent):
         if next_action.get("action") != "ask":
             return
 
+        pending = self._pending_question
+
+        if pending is None:
+            return
+
         context = await asyncio.to_thread(
-            build_resume_context,
+            build_assessment_context,
+            self.state,
             self.toolbox,
             next_action,
         )
 
-        if self.state.phase == "ended":
+        # Do not attach stale retrieval results if
+        # another event replaced the pending question.
+        if self._pending_question is not pending:
             return
 
-        if context is not None:
-            result["resume_context"] = context
+        if self.state.phase in ("wrap_up", "ended"):
+            self._pending_question = None
+            return
 
-            print("\n===== AUTOMATIC RESUME RETRIEVAL =====")
-            print("Skill:", context["skill"])
-            print("Query:", context["query"])
-            print(
-                "Retrieved chunks:",
-                [
-                    item["chunk_id"]
-                    for item in context["evidence"]
-                ],
+        if policy.cap_hit(
+            self.state,
+            now=self.toolbox.clock(),
+        ):
+            self._pending_question = None
+
+            result["suggested_next"] = (
+                policy.suggested_next(
+                    self.state,
+                    now=self.toolbox.clock(),
+                )
             )
+
+            return
+
+        if context is None:
+
+            if pending["dimension"] == "resume_claim":
+
+                pending["dimension"] = "technical_depth"
+
+                result["suggested_next"] = {
+                    **next_action,
+                    "dimension": "technical_depth",
+                }
+
+            return
+
+        dimension = validate_dimension(
+            context.get(
+                "dimension",
+                pending["dimension"],
+            )
+        )
+
+        claim_id = context.get("resume_claim_id")
+
+        if dimension == "resume_claim":
+
+            if (
+                not isinstance(claim_id, str)
+                or not claim_id.strip()
+            ):
+                dimension = "technical_depth"
+                claim_id = None
+
+        else:
+            claim_id = None
+
+        pending["dimension"] = dimension
+        pending["resume_claim_id"] = claim_id
+
+        result["suggested_next"] = {
+            **next_action,
+            "dimension": dimension,
+        }
+
+        result["resume_context"] = {
+            **context,
+            "dimension": dimension,
+            "resume_claim_id": claim_id,
+        }
+
+        print("\n===== ASSESSMENT CONTEXT =====")
+        print("Skill:", pending["skill"])
+        print("Dimension:", dimension)
+        print("Resume claim ID:", claim_id)
+        print(
+            "Retrieved chunks:",
+            [
+                item["chunk_id"]
+                for item in context.get("evidence", [])
+            ],
+        )
+
 
     @function_tool()
     async def update_coverage(
