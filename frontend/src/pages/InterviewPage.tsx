@@ -219,6 +219,8 @@ function InterviewSession({
 
           <p className="mt-3 text-slate-400">
             Your voice session has ended.
+            AI-generated assessments are for demonstration
+            and human review, not final hiring decisions.
           </p>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -431,17 +433,27 @@ function InterviewSession({
                 Use a quiet environment and a working microphone.
               </li>
               <li>
-                Your answers will be processed by AI services.
+                LiveKit handles the voice connection.
+                Deepgram processes speech and generates audio.
+                Google Gemini processes interview context and
+                answers for questioning and assessment.
               </li>
               <li>
-                Interview audio may be recorded and transcripts
-                stored for assessment.
+                HireLens disables LiveKit session recording.
+                External providers still process interview audio
+                and may retain data under their own policies.
+                Transcripts and assessment reports are stored,
+                and automatic deletion is not available.
               </li>
               <li>
-                Your resume will be used to personalize questions.
+                Relevant resume content and job requirements
+                may be shared with AI services to personalize
+                questions. Avoid sharing sensitive information.
               </li>
               <li>
                 You can say "Skip" or "I want to end the interview."
+                Ending the interview does not delete previously
+                processed information.
               </li>
             </ul>
 
@@ -458,8 +470,8 @@ function InterviewSession({
 
               <span className="text-sm leading-relaxed text-slate-300">
                 I understand and consent to microphone access,
-                AI processing and interview data storage
-                for this assessment.
+                external AI and speech processing, and
+                interview data storage for this demonstration.
               </span>
 
             </label>
@@ -469,7 +481,9 @@ function InterviewSession({
           <button
             type="button"
             disabled={!canJoin}
-            onClick={() => void voice.join()}
+            onClick={() => {
+              if (canJoin) void voice.join()
+            }}
             className="mt-8 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-teal-500 px-6 py-4 font-semibold text-slate-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Mic size={20} />

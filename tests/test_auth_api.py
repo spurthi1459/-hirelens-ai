@@ -6,6 +6,10 @@ from fastapi.testclient import TestClient
 from api.auth import OWNER_ID
 from api.routes.auth import router
 
+from api.services.login_rate_limit import (
+    LoginRateLimiter,
+)
+
 
 DEMO_CODE = "test-demo-access-code-12345"
 OWNER_CODE = "test-owner-access-code-12345"
@@ -13,6 +17,11 @@ OWNER_CODE = "test-owner-access-code-12345"
 
 @pytest.fixture
 def client(monkeypatch):
+
+    monkeypatch.setattr(
+        "api.routes.auth.login_rate_limiter",
+        LoginRateLimiter(),
+    )
 
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("AUTH_ENABLED", "true")
@@ -187,3 +196,113 @@ def test_invalid_auth_configuration(
     monkeypatch.setenv("AUTH_ENABLED", "invalid")
 
     assert login(client).status_code == 503
+
+
+def test_login_rate_limit(client):
+
+    for _ in range(10):
+        response = login(client, "incorrect")
+        assert response.status_code == 401
+
+    response = login(client, "incorrect")
+
+    assert response.status_code == 429
+    assert "Too many login attempts" in response.json()["detail"]
+
+
+def test_rate_limit_retry_header(client):
+
+    for _ in range(10):
+        login(client, "incorrect")
+
+    response = login(client, "incorrect")
+
+    assert response.status_code == 429
+    assert 1 <= int(response.headers["Retry-After"]) <= 300
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_successful_logins_count_towards_limit(client):
+
+    for _ in range(10):
+        assert login(client).status_code == 200
+
+    assert login(client).status_code == 429
+
+
+def test_owner_login_is_also_rate_limited(client):
+
+    for _ in range(10):
+        login(client, "incorrect")
+
+    response = login(client, OWNER_CODE)
+
+    assert response.status_code == 429
+
+
+def test_login_allowed_after_window(client, monkeypatch):
+
+    now = [1000.0]
+
+    monkeypatch.setattr(
+        "api.routes.auth.login_rate_limiter",
+        LoginRateLimiter(
+            max_attempts=2,
+            window_seconds=60,
+            clock=lambda: now[0],
+        ),
+    )
+
+    assert login(client, "incorrect").status_code == 401
+    assert login(client, "incorrect").status_code == 401
+    assert login(client).status_code == 429
+
+    now[0] += 60
+
+    assert login(client).status_code == 200
+
+
+def test_existing_session_works_when_login_limited(client):
+
+    authenticated = login(client)
+
+    assert authenticated.status_code == 200
+
+    token = authenticated.json()["access_token"]
+
+    for _ in range(9):
+        login(client, "incorrect")
+
+    assert login(client).status_code == 429
+
+    response = client.get(
+        "/auth/me",
+        headers={
+            "Authorization": f"Bearer {token}"
+        },
+    )
+
+    assert response.status_code == 200
+
+
+def test_rate_limit_prevents_credential_validation(
+    client,
+    monkeypatch,
+):
+
+    for _ in range(10):
+        login(client, "incorrect")
+
+    def unexpected_validation(*args, **kwargs):
+        pytest.fail(
+            "Credentials must not be checked after rate limit."
+        )
+
+    monkeypatch.setattr(
+        "api.routes.auth.authenticate_access_code",
+        unexpected_validation,
+    )
+
+    response = login(client)
+
+    assert response.status_code == 429

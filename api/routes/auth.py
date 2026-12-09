@@ -7,6 +7,7 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Request,
     Response,
 )
 
@@ -19,6 +20,11 @@ from api.auth import (
     authenticate_access_code,
     get_auth_settings,
     issue_token,
+)
+
+from api.services.login_rate_limit import (
+    LoginRateLimitExceeded,
+    login_rate_limiter,
 )
 
 from api.auth_dependencies import (
@@ -65,6 +71,7 @@ class SessionResponse(BaseModel):
 def login(
     payload: LoginRequest,
     response: Response,
+    request: Request,
 ):
 
     if not authentication_enabled():
@@ -72,6 +79,25 @@ def login(
             status_code=503,
             detail="Authentication is disabled.",
         )
+
+    client_key = (
+        request.client.host
+        if request.client is not None
+        else "unknown"
+    )
+
+    try:
+        login_rate_limiter.check(client_key)
+
+    except LoginRateLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={
+                "Retry-After": str(exc.retry_after),
+                "Cache-Control": "no-store",
+            },
+        ) from exc
 
     try:
         settings = get_auth_settings()

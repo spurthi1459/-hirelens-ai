@@ -1666,6 +1666,7 @@ async def start_voice_interview(
     await session.start(
         agent=interviewer,
         room=ctx.room,
+        record=False,
     )
 
     await ctx.connect()

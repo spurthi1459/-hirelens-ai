@@ -13,6 +13,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from api.services.report_retry import (
+    ReportRetryLimitError,
+    report_retry_guard,
+)
+
 from api.database import get_engine
 from api.models import Interview, Job, Report, Transcript
 
@@ -341,6 +346,8 @@ def generate_and_save_report(
             interview_id
         )
 
+        report_retry_guard.check(interview_id)
+
         # No database session is held open while
         # waiting for the external evaluation provider.
         try:
@@ -353,17 +360,36 @@ def generate_and_save_report(
             )
 
         except ReportGenerationError:
+            report_retry_guard.record_failure(interview_id)
             raise
 
         except Exception as exc:
+            report_retry_guard.record_failure(interview_id)
+
             raise ReportGenerationError(
                 "Unable to generate interview report."
             ) from exc
 
-        return save_report(
-            interview_id,
-            report,
-        )
+        try:
+            result = save_report(
+                interview_id,
+                report,
+            )
+
+        except ReportGenerationError:
+            report_retry_guard.record_failure(interview_id)
+            raise
+
+        except Exception as exc:
+            report_retry_guard.record_failure(interview_id)
+
+            raise ReportGenerationError(
+                "Unable to save interview report."
+            ) from exc
+
+        report_retry_guard.clear(interview_id)
+
+        return result
 
     finally:
         lock.release()

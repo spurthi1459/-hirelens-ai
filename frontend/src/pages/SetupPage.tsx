@@ -66,6 +66,7 @@ export default function SetupPage() {
   >(null)
 
   const [error, setError] = useState('')
+  const [privacyAccepted, setPrivacyAccepted] = useState(false)
 
   function addSkill() {
     if (skills.length >= 12) return
@@ -163,7 +164,7 @@ export default function SetupPage() {
   async function saveJob(event: FormEvent) {
     event.preventDefault()
 
-    if (busy || job) return
+    if (!privacyAccepted || busy || job) return
 
     setError('')
     setBusy('job')
@@ -221,7 +222,7 @@ export default function SetupPage() {
   }
 
   async function uploadResume() {
-    if (!file || busy || resume) return
+    if (!privacyAccepted || !file || busy || resume) return
 
     setError('')
     setBusy('resume')
@@ -241,7 +242,7 @@ export default function SetupPage() {
   }
 
   async function createInterview() {
-    if (!job || !resume || busy) return
+    if (!privacyAccepted || !job || !resume || busy) return
 
     setError('')
     setBusy('interview')
@@ -294,6 +295,82 @@ export default function SetupPage() {
           the candidate's resume.
         </p>
       </div>
+
+      <section className={`${cardClass} mb-8`}>
+
+        <h2 className="text-lg font-semibold text-white">
+          Privacy and data usage
+        </h2>
+
+        <p className="mt-3 text-sm leading-relaxed text-slate-400">
+          HireLens AI is a technical assessment demonstration.
+          Please use sample or redacted resumes and avoid sharing
+          confidential or sensitive personal information.
+        </p>
+
+        <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-400">
+          <li>
+            Job requirements, resume filenames and extracted resume
+            content are stored in a hosted PostgreSQL database.
+          </li>
+
+          <li>
+            Original resume files are processed using temporary
+            storage. Extracted content is retained.
+          </li>
+
+          <li>
+            Interview sessions use LiveKit, Deepgram and Google
+            Gemini to process speech, generate questions and
+            produce AI assessments.
+          </li>
+
+          <li>
+            Interview transcripts and assessment reports are stored.
+            Transcript copies may also exist on the interview server.
+          </li>
+
+          <li>
+            Automatic data deletion and self-service deletion
+            are not currently available.
+            Logging out does not delete stored information.
+          </li>
+
+          <li>
+            AI assessments may contain errors or incomplete
+            evidence and must not be used as the sole basis
+            for hiring decisions.
+          </li>
+        </ul>
+
+        <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-700 p-4">
+
+          <input
+            type="checkbox"
+            checked={privacyAccepted}
+            disabled={disabled}
+            onChange={(event) =>
+              setPrivacyAccepted(event.target.checked)
+            }
+            className="mt-1 h-4 w-4 shrink-0 accent-teal-500"
+          />
+
+          <span className="text-sm leading-relaxed text-slate-300">
+            I have read the privacy notice, have permission
+            to use the information I provide, and agree to
+            its processing and storage for this demonstration.
+          </span>
+
+        </label>
+
+        {!privacyAccepted && (
+          <p className="mt-3 text-xs text-slate-500">
+            Accept this notice before saving job information
+            or uploading a resume.
+          </p>
+        )}
+
+      </section>
 
       <div className="mb-8 grid gap-3 sm:grid-cols-3">
         {[
@@ -477,7 +554,7 @@ export default function SetupPage() {
 
           <button
             type="submit"
-            disabled={disabled || !!job}
+            disabled={!privacyAccepted || disabled || !!job}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-500 px-5 py-3 font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
           >
             {busy === 'job' ? (
@@ -574,7 +651,7 @@ export default function SetupPage() {
 
             <button
               type="button"
-              disabled={!file || disabled || !!resume}
+              disabled={!privacyAccepted || !file || disabled || !!resume}
               onClick={uploadResume}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-500 px-5 py-3 font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-40"
             >
@@ -677,7 +754,7 @@ export default function SetupPage() {
 
           <button
             type="button"
-            disabled={!job || !resume || disabled}
+            disabled={!privacyAccepted || !job || !resume || disabled}
             onClick={createInterview}
             className="flex items-center justify-center gap-3 rounded-xl bg-teal-500 px-6 py-3 font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-40"
           >

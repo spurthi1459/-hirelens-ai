@@ -330,6 +330,17 @@ def generate_interview_report(
             detail=str(exc),
         ) from exc
 
+    except report_service.ReportRetryLimitError as exc:
+
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={
+                "Retry-After": str(exc.retry_after),
+                "Cache-Control": "no-store",
+            },
+        ) from exc
+
     except report_service.ReportGenerationError as exc:
 
         raise HTTPException(

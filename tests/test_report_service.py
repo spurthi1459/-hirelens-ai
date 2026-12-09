@@ -696,3 +696,236 @@ def test_lock_released_after_failure(
     assert lock.acquire(blocking=False)
 
     lock.release()
+
+
+@pytest.fixture
+def retry_environment(
+    monkeypatch,
+    interview_id,
+    payload,
+    database,
+):
+    from api.services.report_retry import ReportRetryGuard
+
+    now = [1000.0]
+
+    guard = ReportRetryGuard(
+        clock=lambda: now[0]
+    )
+
+    monkeypatch.setattr(
+        service,
+        "report_retry_guard",
+        guard,
+    )
+
+    getter = MagicMock(return_value=None)
+
+    loader = MagicMock(
+        return_value=(payload, "AI Engineer")
+    )
+
+    generator = AsyncMock(
+        return_value={
+            "interview": {
+                "interview_id": str(interview_id),
+            },
+        }
+    )
+
+    saver = MagicMock(
+        return_value=SimpleNamespace(
+            interview_id=interview_id,
+        )
+    )
+
+    monkeypatch.setattr(service, "get_report", getter)
+    monkeypatch.setattr(service, "load_report_input", loader)
+    monkeypatch.setattr(service, "generate_report_data", generator)
+    monkeypatch.setattr(service, "save_report", saver)
+
+    return SimpleNamespace(
+        guard=guard,
+        now=now,
+        getter=getter,
+        loader=loader,
+        generator=generator,
+        saver=saver,
+    )
+
+
+def test_report_failure_starts_retry_cooldown(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.generator.side_effect = service.ReportGenerationError(
+        "Provider unavailable."
+    )
+
+    with pytest.raises(service.ReportGenerationError):
+        service.generate_and_save_report(interview_id)
+
+    with pytest.raises(service.ReportRetryLimitError) as exc:
+        service.generate_and_save_report(interview_id)
+
+    assert exc.value.retry_after == 30
+    assert env.generator.await_count == 1
+
+    env.saver.assert_not_called()
+
+
+def test_unexpected_generation_failure_starts_cooldown(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.generator.side_effect = RuntimeError(
+        "Unexpected provider failure."
+    )
+
+    with pytest.raises(service.ReportGenerationError):
+        service.generate_and_save_report(interview_id)
+
+    with pytest.raises(service.ReportRetryLimitError):
+        service.generate_and_save_report(interview_id)
+
+    assert env.generator.await_count == 1
+
+
+def test_report_retry_allowed_after_cooldown(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.guard.record_failure(interview_id)
+    env.now[0] += 30
+
+    result = service.generate_and_save_report(interview_id)
+
+    assert result is env.saver.return_value
+    env.generator.assert_awaited_once()
+
+
+def test_successful_report_clears_failure_history(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.guard.record_failure(interview_id)
+    env.now[0] += 30
+
+    service.generate_and_save_report(interview_id)
+
+    assert interview_id not in env.guard._failures
+
+
+def test_cached_report_bypasses_retry_restrictions(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.guard.record_failure(interview_id)
+
+    existing = SimpleNamespace(
+        interview_id=interview_id,
+    )
+
+    env.getter.return_value = existing
+
+    result = service.generate_and_save_report(interview_id)
+
+    assert result is existing
+
+    env.generator.assert_not_called()
+    env.saver.assert_not_called()
+
+
+def test_missing_transcript_does_not_count_as_failure(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.loader.side_effect = service.ReportNotReadyError(
+        "Transcript unavailable."
+    )
+
+    for _ in range(4):
+        with pytest.raises(service.ReportNotReadyError):
+            service.generate_and_save_report(interview_id)
+
+    env.guard.check(interview_id)
+
+    assert interview_id not in env.guard._failures
+
+    env.generator.assert_not_called()
+
+
+def test_three_generation_failures_block_provider_calls(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.generator.side_effect = service.ReportGenerationError(
+        "Provider unavailable."
+    )
+
+    for _ in range(3):
+
+        with pytest.raises(service.ReportGenerationError):
+            service.generate_and_save_report(interview_id)
+
+        env.now[0] += 30
+
+    with pytest.raises(service.ReportRetryLimitError) as exc:
+        service.generate_and_save_report(interview_id)
+
+    assert exc.value.retry_after == 810
+    assert env.generator.await_count == 3
+
+
+def test_report_persistence_failure_starts_cooldown(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.saver.side_effect = RuntimeError(
+        "Database unavailable."
+    )
+
+    with pytest.raises(service.ReportGenerationError):
+        service.generate_and_save_report(interview_id)
+
+    with pytest.raises(service.ReportRetryLimitError):
+        service.generate_and_save_report(interview_id)
+
+    assert env.generator.await_count == 1
+    assert env.saver.call_count == 1
+
+
+def test_report_generation_lock_released_when_retry_blocked(
+    interview_id,
+    retry_environment,
+):
+    env = retry_environment
+
+    env.guard.record_failure(interview_id)
+
+    with pytest.raises(service.ReportRetryLimitError):
+        service.generate_and_save_report(interview_id)
+
+    lock = service._GENERATION_LOCKS[
+        interview_id.int % len(service._GENERATION_LOCKS)
+    ]
+
+    assert lock.acquire(blocking=False)
+
+    lock.release()
