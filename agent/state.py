@@ -341,6 +341,8 @@ class QuestionRecord:
 
     dimension: AssessmentDimension = "unspecified"
 
+    resume_claim_id: Optional[str] = None
+
 
 # ==================================================
 # SKIPPED QUESTION RECORD
@@ -543,6 +545,7 @@ class InterviewState:
         text: str,
         mode: str = "new",
         dimension: str = "unspecified",
+        resume_claim_id: Optional[str] = None,
     ) -> QuestionRecord:
 
         if self.phase in ("wrap_up", "ended"):
@@ -585,6 +588,23 @@ class InterviewState:
             dimension
         )
 
+        if resume_claim_id is not None:
+
+            if (
+                not isinstance(resume_claim_id, str)
+                or not resume_claim_id.strip()
+            ):
+                raise ValueError(
+                    "Resume claim ID must be a non-empty string"
+                )
+
+            resume_claim_id = resume_claim_id.strip()
+
+            if validated_dimension != "resume_claim":
+                raise ValueError(
+                    "Resume claim ID requires resume_claim dimension"
+                )
+
         question = QuestionRecord(
             number=self.question_count() + 1,
             skill=skill,
@@ -593,6 +613,7 @@ class InterviewState:
             turn=self.turn_count,
             mode=mode,
             dimension=validated_dimension,
+            resume_claim_id=resume_claim_id,
         )
 
         self.question_history.append(question)
