@@ -112,6 +112,7 @@ def create_resume(
     db: Session,
     filename: str,
     file: BinaryIO,
+    owner_id: UUID | None = None,
 ) -> Resume:
 
     filename, records = process_resume(
@@ -129,6 +130,9 @@ def create_resume(
         chunk_count=len(records),
     )
 
+    if owner_id is not None:
+        resume.owner_id = owner_id
+
     db.add(resume)
     db.commit()
     db.refresh(resume)
@@ -139,6 +143,16 @@ def create_resume(
 def get_resume(
     db: Session,
     resume_id: UUID,
+    owner_id: UUID | None = None,
 ) -> Resume | None:
 
-    return db.get(Resume, resume_id)
+    resume = db.get(Resume, resume_id)
+
+    if (
+        resume is not None
+        and owner_id is not None
+        and resume.owner_id != owner_id
+    ):
+        return None
+
+    return resume

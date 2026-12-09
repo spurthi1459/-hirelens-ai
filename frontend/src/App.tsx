@@ -1,4 +1,9 @@
-import { lazy, Suspense } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+} from 'react'
 
 import {
   BrowserRouter,
@@ -14,9 +19,26 @@ import {
   ArrowRight,
   History,
   LoaderCircle,
+  LogOut,
 } from 'lucide-react'
 
 import HomePage from './pages/HomePage'
+import LoginPage from './pages/LoginPage'
+
+import {
+  getSession,
+  clearSession,
+  subscribeSession,
+} from './api/session'
+
+import type {
+  AuthSession,
+} from './api/session'
+
+import {
+  api,
+  ApiError,
+} from './api/client'
 
 const SetupPage = lazy(
   () => import('./pages/SetupPage'),
@@ -49,7 +71,11 @@ function PageLoading() {
   )
 }
 
-function AppLayout() {
+function AppLayout({
+  session,
+}: {
+  session: AuthSession
+}) {
 
   const location = useLocation()
 
@@ -127,6 +153,21 @@ function AppLayout() {
                 <ArrowRight size={16} />
               </Link>
 
+              <span className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300">
+                {session.role === 'owner'
+                  ? 'Owner'
+                  : 'Recruiter demo'}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => clearSession()}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <LogOut size={16} />
+                Logout
+              </button>
+
             </nav>
 
           )}
@@ -195,11 +236,156 @@ function AppLayout() {
   )
 }
 
-export default function App() {
+function AuthGate() {
+  const [session, setSession] =
+    useState<AuthSession | null>(getSession)
+
+  const [verifiedToken, setVerifiedToken] =
+    useState<string | null>(null)
+
+  const [verificationError, setVerificationError] =
+    useState('')
+
+  const [retry, setRetry] = useState(0)
+
+  const token = session?.accessToken
+
+  useEffect(() => {
+    const sync = () => setSession(getSession())
+
+    const unsubscribe = subscribeSession(sync)
+
+    sync()
+
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    if (!session) return
+
+    const timeout = window.setTimeout(
+      () => clearSession(),
+      Math.max(0, session.expiresAt - Date.now()),
+    )
+
+    return () => window.clearTimeout(timeout)
+  }, [session])
+
+  useEffect(() => {
+    if (!token) return
+
+    let active = true
+
+    async function verify() {
+      setVerificationError('')
+
+      try {
+        const identity = await api.getSession()
+
+        if (!active) return
+
+        const current = getSession()
+
+        if (
+          !current ||
+          current.accessToken !== token
+        ) {
+          return
+        }
+
+        if (
+          identity.session_id !== current.sessionId ||
+          identity.role !== current.role
+        ) {
+          clearSession(token)
+          return
+        }
+
+        setVerifiedToken(token)
+      } catch (err) {
+        if (!active) return
+
+        if (
+          err instanceof ApiError &&
+          err.status === 401
+        ) {
+          clearSession(token)
+          return
+        }
+
+        setVerificationError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify session.',
+        )
+      }
+    }
+
+    void verify()
+
+    return () => {
+      active = false
+    }
+  }, [token, retry])
+
+  if (!session) {
+    return <LoginPage />
+  }
+
+  if (verifiedToken !== token) {
+    if (verificationError) {
+      return (
+        <main className="mx-auto max-w-md px-6 py-24 text-center">
+
+          <h1 className="text-xl font-semibold text-white">
+            Session verification unavailable
+          </h1>
+
+          <p className="mt-4 text-sm text-red-300">
+            {verificationError}
+          </p>
+
+          <div className="mt-6 flex justify-center gap-3">
+
+            <button
+              type="button"
+              onClick={() => {
+                setVerificationError('')
+                setRetry((value) => value + 1)
+              }}
+              className="rounded-xl bg-teal-500 px-5 py-3 text-sm font-semibold text-slate-950"
+            >
+              Retry
+            </button>
+
+            <button
+              type="button"
+              onClick={() => clearSession()}
+              className="rounded-xl border border-slate-700 px-5 py-3 text-sm text-slate-300"
+            >
+              Logout
+            </button>
+
+          </div>
+        </main>
+      )
+    }
+
+    return <PageLoading />
+  }
 
   return (
+    <AppLayout
+      key={session.sessionId}
+      session={session}
+    />
+  )
+}
+
+export default function App() {
+  return (
     <BrowserRouter>
-      <AppLayout />
+      <AuthGate />
     </BrowserRouter>
   )
 }

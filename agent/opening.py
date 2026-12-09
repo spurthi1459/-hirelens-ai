@@ -58,14 +58,27 @@ def build_opening_question(skill: str) -> str:
     )
 
 
-def build_opening_message(skill: str) -> str:
+def build_opening_message(
+    skill: str,
+    *,
+    max_minutes: float = 15.0,
+) -> str:
     """Build a greeting containing exactly one question."""
 
     question = build_opening_question(skill)
 
+    duration = {
+        1: "one minute",
+        2: "two minutes",
+        3: "three minutes",
+        4: "four minutes",
+        5: "five minutes",
+        15: "fifteen minutes",
+    }.get(max_minutes, f"{max_minutes:g} minutes")
+
     return (
         "Hello, welcome to your practice interview. "
-        "We will spend up to fifteen minutes "
+        f"We will spend up to {duration} "
         "assessing your technical skills. "
         "Take your time when answering. "
         "Let's begin. "

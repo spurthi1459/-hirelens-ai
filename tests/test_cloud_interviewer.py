@@ -7,6 +7,9 @@ import pytest
 
 from agent.cloud_interviewer import build_cloud_interviewer
 from agent.database_session import InterviewSessionData
+from agent.limits import OWNER_LIMITS, DEMO_LIMITS
+from agent import policy
+from dataclasses import replace
 from ingest.interview_index import (
     InterviewResumeIndex,
     validate_resume_records,
@@ -52,6 +55,7 @@ def session_data(records):
             "Docker": "nice",
         },
         resume_chunks=records,
+        limits=OWNER_LIMITS,
     )
 
 
@@ -195,3 +199,111 @@ def test_cloud_interviewer_empty_resume(session_data):
             empty_data,
             enable_semantic=False,
         )
+
+
+
+# ==================================================
+# CLOUD INTERVIEWER LIMITS
+# ==================================================
+
+@pytest.mark.parametrize(
+    "limits",
+    [OWNER_LIMITS, DEMO_LIMITS],
+)
+def test_cloud_interviewer_limits(
+    session_data,
+    limits,
+):
+
+    data = replace(
+        session_data,
+        limits=limits,
+    )
+
+    interviewer, state = build_cloud_interviewer(
+        data,
+        enable_semantic=False,
+    )
+
+    assert state.limits == limits
+
+    assert state.max_minutes == limits.max_minutes
+    assert state.max_questions == limits.max_questions
+    assert state.warning_minutes == limits.warning_minutes
+
+    assert interviewer.toolbox.state is state
+
+    assert (
+        policy.questions_remaining(state)
+        == limits.max_questions
+    )
+
+
+def test_independent_cloud_sessions(session_data):
+
+    owner_data = replace(
+        session_data,
+        limits=OWNER_LIMITS,
+    )
+
+    demo_data = replace(
+        session_data,
+        interview_id=str(uuid4()),
+        limits=DEMO_LIMITS,
+    )
+
+    _, owner_state = build_cloud_interviewer(
+        owner_data,
+        enable_semantic=False,
+    )
+
+    _, demo_state = build_cloud_interviewer(
+        demo_data,
+        enable_semantic=False,
+    )
+
+    assert owner_state is not demo_state
+
+    assert owner_state.max_minutes == 15
+    assert owner_state.max_questions == 12
+
+    assert demo_state.max_minutes == 5
+    assert demo_state.max_questions == 6
+
+    owner_state.started_at = 1000
+    demo_state.started_at = 1000
+
+    assert policy.cap_hit(
+        demo_state, 1300
+    ) == "time_cap"
+
+    assert policy.cap_hit(
+        owner_state, 1300
+    ) is None
+
+
+def test_cloud_limits_ignore_global_timer(
+    session_data,
+    monkeypatch,
+):
+
+    monkeypatch.setattr(
+        policy, "MAX_MINUTES", 0.5
+    )
+
+    monkeypatch.setattr(
+        policy, "MAX_QUESTIONS", 2
+    )
+
+    data = replace(
+        session_data,
+        limits=DEMO_LIMITS,
+    )
+
+    _, state = build_cloud_interviewer(
+        data,
+        enable_semantic=False,
+    )
+
+    assert state.max_minutes == 5
+    assert state.max_questions == 6

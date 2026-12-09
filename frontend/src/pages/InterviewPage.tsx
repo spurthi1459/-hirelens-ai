@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 
 import { api } from '../api/client'
+import { getSession } from '../api/session'
 
 import type {
   InterviewResponse,
@@ -84,6 +85,13 @@ function InterviewSession({
   const [error, setError] = useState('')
   const [consent, setConsent] = useState(false)
   const [confirmLeave, setConfirmLeave] = useState(false)
+
+  const authSession = getSession()
+
+  const isDemo = authSession?.role === 'demo'
+
+  const maxMinutes = isDemo ? 5 : 15
+  const maxQuestions = isDemo ? 6 : 12
 
   const voice = useVoiceInterview(interviewId)
 
@@ -350,11 +358,11 @@ function InterviewSession({
 
             <div className="rounded-xl bg-slate-950/60 p-5">
               <p className="text-2xl font-bold text-white">
-                15 min
+                Up to {maxMinutes} min
               </p>
 
               <p className="mt-2 text-xs text-slate-500">
-                Maximum interview duration
+                Assessment duration limit
               </p>
             </div>
 
@@ -375,6 +383,11 @@ function InterviewSession({
             <h2 className="mb-4 font-medium text-white">
               Assessment scope
             </h2>
+
+            <p className="mb-4 text-sm text-slate-400">
+              Up to {maxQuestions} assessment questions.
+              The interview may finish earlier.
+            </p>
 
             <div className="space-y-3">
               {sortedSkills.map(([skill, priority]) => (
@@ -506,7 +519,7 @@ function InterviewSession({
           </span>
 
           <span className="text-sm text-slate-500">
-            / 15:00
+            / {formatDuration(maxMinutes * 60)}
           </span>
 
         </div>

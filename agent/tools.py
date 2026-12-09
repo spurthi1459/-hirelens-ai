@@ -629,7 +629,7 @@ class InterviewToolbox:
             self.state.elapsed_minutes(
                 self.clock()
             )
-            >= policy.MAX_MINUTES
+            >= self.state.max_minutes
         )
 
     def _final_question_pending(self) -> bool:
@@ -638,7 +638,7 @@ class InterviewToolbox:
 
         return (
             st.phase not in ("wrap_up", "ended")
-            and st.question_count() >= policy.MAX_QUESTIONS
+            and st.question_count() >= st.max_questions
             and st.resolved_count() < st.question_count()
             and not self._time_expired()
         )

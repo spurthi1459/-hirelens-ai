@@ -156,7 +156,7 @@ def questions_remaining(
 
     return max(
         0,
-        MAX_QUESTIONS - questions_used(state),
+        state.max_questions - questions_used(state),
     )
 
 
@@ -167,7 +167,7 @@ def minutes_remaining(
 
     return max(
         0.0,
-        MAX_MINUTES - state.elapsed_minutes(now),
+        state.max_minutes - state.elapsed_minutes(now),
     )
 
 
@@ -182,7 +182,7 @@ def warning_due(
 
     elapsed = state.elapsed_minutes(now)
 
-    return WARNING_MINUTES <= elapsed < MAX_MINUTES
+    return state.warning_minutes <= elapsed < state.max_minutes
 
 
 def cap_hit(
@@ -192,10 +192,10 @@ def cap_hit(
     """Check hard interview limits."""
 
     # Time limit takes precedence.
-    if state.elapsed_minutes(now) >= MAX_MINUTES:
+    if state.elapsed_minutes(now) >= state.max_minutes:
         return "time_cap"
 
-    if questions_used(state) >= MAX_QUESTIONS:
+    if questions_used(state) >= state.max_questions:
         return "turn_cap"
 
     return None
@@ -404,7 +404,7 @@ def apply_update(
             "cannot assess a non-answer"
         )
 
-    if state.elapsed_minutes() >= MAX_MINUTES:
+    if state.elapsed_minutes() >= state.max_minutes:
 
         raise ValueError(
             "interview time limit reached"
@@ -412,7 +412,7 @@ def apply_update(
 
     # Both assessed and skipped questions consume
     # the available interview question budget.
-    if state.resolved_count() >= MAX_QUESTIONS:
+    if state.resolved_count() >= state.max_questions:
 
         raise ValueError(
             "assessment limit reached"
@@ -621,7 +621,7 @@ def apply_skip(
             "interview is wrapping up"
         )
 
-    if state.elapsed_minutes(now) >= MAX_MINUTES:
+    if state.elapsed_minutes(now) >= state.max_minutes:
 
         raise ValueError(
             "interview time limit reached"
@@ -629,7 +629,7 @@ def apply_skip(
 
     # The final recorded question can still be
     # skipped even when no new questions remain.
-    if state.resolved_count() >= MAX_QUESTIONS:
+    if state.resolved_count() >= state.max_questions:
 
         raise ValueError(
             "assessment limit reached"

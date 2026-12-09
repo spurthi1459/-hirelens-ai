@@ -62,6 +62,8 @@ class InterviewerAgent(Agent):
                     name: skill.priority
                     for name, skill in state.skills.items()
                 },
+                max_minutes=state.max_minutes,
+                max_questions=state.max_questions,
             )
         )
 
@@ -118,12 +120,12 @@ class InterviewerAgent(Agent):
         if action_type != "ask":
             return
 
-        if self.state.question_count() >= policy.MAX_QUESTIONS:
+        if self.state.question_count() >= self.state.max_questions:
             return
 
         if (
             self.state.elapsed_minutes(self.toolbox.clock())
-            >= policy.MAX_MINUTES
+            >= self.state.max_minutes
         ):
             return
 
@@ -188,12 +190,12 @@ class InterviewerAgent(Agent):
         if self._question_recovery_attempts >= MAX_RECOVERY_ATTEMPTS:
             return None
 
-        if self.state.question_count() >= policy.MAX_QUESTIONS:
+        if self.state.question_count() >= self.state.max_questions:
             return None
 
         if (
             self.state.elapsed_minutes(self.toolbox.clock())
-            >= policy.MAX_MINUTES
+            >= self.state.max_minutes
         ):
             return None
 
@@ -300,13 +302,13 @@ class InterviewerAgent(Agent):
             self._pending_question = None
             return
 
-        if self.state.question_count() >= policy.MAX_QUESTIONS:
+        if self.state.question_count() >= self.state.max_questions:
             self._pending_question = None
             return
 
         if (
             self.state.elapsed_minutes(self.toolbox.clock())
-            >= policy.MAX_MINUTES
+            >= self.state.max_minutes
         ):
             self._pending_question = None
             return
@@ -423,7 +425,7 @@ class InterviewerAgent(Agent):
 
         if (
             self.state.elapsed_minutes(self.toolbox.clock())
-            >= policy.MAX_MINUTES
+            >= self.state.max_minutes
         ):
             return
 
@@ -506,7 +508,7 @@ class InterviewerAgent(Agent):
 
         if (
             self.state.elapsed_minutes(self.toolbox.clock())
-            >= policy.MAX_MINUTES
+            >= self.state.max_minutes
         ):
             return "none"
 
@@ -717,7 +719,10 @@ class InterviewerAgent(Agent):
         print("First skill:", skill)
         print("Difficulty:", difficulty)
 
-        opening = build_opening_message(skill)
+        opening = build_opening_message(
+            skill,
+            max_minutes=self.state.max_minutes,
+        )
 
         await self.session.say(
             opening,
@@ -1355,7 +1360,7 @@ class InterviewerAgent(Agent):
             self.toolbox.clock()
         )
 
-        if elapsed < policy.MAX_MINUTES:
+        if elapsed < self.state.max_minutes:
             return {
                 "ended": False,
                 "reason": "time_limit_not_reached",

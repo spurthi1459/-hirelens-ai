@@ -13,6 +13,7 @@ dependencies = [
     "livekit-agents[deepgram,google,silero]~=1.8",
     "numpy>=2.4.6",
     "psycopg[binary]>=3.2",
+    "pyjwt>=2.10,<3",
     "pypdf>=7.3.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",

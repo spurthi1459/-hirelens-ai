@@ -16,10 +16,19 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from api.database import Base
+from api.auth import OWNER_ID
 
 
 class Job(Base):
     __tablename__ = "jobs"
+
+    owner_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        nullable=False,
+        index=True,
+        default=OWNER_ID,
+    )
+
 
     id: Mapped[UUID] = mapped_column(
         Uuid,
@@ -53,6 +62,14 @@ class Job(Base):
 
 class Resume(Base):
     __tablename__ = "resumes"
+
+    owner_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        nullable=False,
+        index=True,
+        default=OWNER_ID,
+    )
+
 
     id: Mapped[UUID] = mapped_column(
         Uuid,
@@ -99,6 +116,14 @@ class Resume(Base):
 
 class Interview(Base):
     __tablename__ = "interviews"
+
+    owner_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        nullable=False,
+        index=True,
+        default=OWNER_ID,
+    )
+
 
     id: Mapped[UUID] = mapped_column(
         Uuid,

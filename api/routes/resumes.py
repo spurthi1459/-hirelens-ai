@@ -10,6 +10,11 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
+from api.auth import AuthIdentity
+from api.auth_dependencies import (
+    require_identity,
+    ownership_kwargs,
+)
 from api.database import get_db
 from api.schemas import ResumeResponse
 from api.services import resume_service
@@ -29,6 +34,7 @@ router = APIRouter(
 def upload_resume(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     try:
@@ -44,6 +50,7 @@ def upload_resume(
             db=db,
             filename=file.filename or "",
             file=file.file,
+            **ownership_kwargs(identity),
         )
 
     except resume_service.ResumeTooLargeError as exc:
@@ -71,11 +78,13 @@ def upload_resume(
 def get_resume(
     resume_id: UUID,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     resume = resume_service.get_resume(
         db,
         resume_id,
+        **ownership_kwargs(identity),
     )
 
     if resume is None:

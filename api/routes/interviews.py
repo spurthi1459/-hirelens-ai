@@ -11,7 +11,17 @@ from fastapi import (
 
 from sqlalchemy.orm import Session
 
-from api.database import get_db
+from api.auth import AuthIdentity
+from api.auth_dependencies import (
+    require_identity,
+    ownership_kwargs,
+)
+from api.database import get_db, get_engine
+
+from api.services.quota_service import (
+    DemoQuotaExceededError,
+    QuotaConfigurationError,
+)
 
 from api.schemas import (
     InterviewCreate,
@@ -45,6 +55,7 @@ router = APIRouter(
 def create_interview(
     payload: InterviewCreate,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     try:
@@ -52,7 +63,30 @@ def create_interview(
         return interview_service.create_interview(
             db,
             payload,
+            **ownership_kwargs(identity),
         )
+
+    except DemoQuotaExceededError as exc:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={
+                "Retry-After": str(exc.retry_after),
+                "Cache-Control": "no-store",
+            },
+        ) from exc
+
+    except QuotaConfigurationError as exc:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=503,
+            detail="Demo quota service unavailable.",
+        ) from exc
 
     except (
         interview_service.JobNotFoundError,
@@ -94,6 +128,7 @@ def list_interviews(
         alias="status",
     ),
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     result = interview_service.list_interviews(
@@ -101,6 +136,7 @@ def list_interviews(
         offset=offset,
         limit=limit,
         interview_status=interview_status,
+        **ownership_kwargs(identity),
     )
 
     response.headers["Cache-Control"] = "no-store"
@@ -115,11 +151,13 @@ def list_interviews(
 def get_interview(
     interview_id: UUID,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     interview = interview_service.get_interview(
         db,
         interview_id,
+        **ownership_kwargs(identity),
     )
 
     if interview is None:
@@ -139,11 +177,13 @@ def create_interview_token(
     interview_id: UUID,
     response: Response,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     interview = interview_service.get_interview(
         db,
         interview_id,
+        **ownership_kwargs(identity),
     )
 
     if interview is None:
@@ -201,11 +241,13 @@ def get_interview_transcript(
     interview_id: UUID,
     response: Response,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     interview = interview_service.get_interview(
         db,
         interview_id,
+        **ownership_kwargs(identity),
     )
 
     if interview is None:
@@ -246,7 +288,24 @@ def get_interview_transcript(
 def generate_interview_report(
     interview_id: UUID,
     response: Response,
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
+
+    if identity is not None:
+
+        with Session(get_engine()) as db:
+
+            interview = interview_service.get_interview(
+                db,
+                interview_id,
+                owner_id=identity.session_id,
+            )
+
+            if interview is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Interview not found.",
+                )
 
     try:
 
@@ -291,11 +350,13 @@ def get_interview_report(
     interview_id: UUID,
     response: Response,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     interview = interview_service.get_interview(
         db,
         interview_id,
+        **ownership_kwargs(identity),
     )
 
     if interview is None:

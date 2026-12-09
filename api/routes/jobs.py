@@ -9,6 +9,11 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
+from api.auth import AuthIdentity
+from api.auth_dependencies import (
+    require_identity,
+    ownership_kwargs,
+)
 from api.database import get_db
 from api.schemas import JobCreate, JobResponse
 from api.services import job_service
@@ -28,11 +33,13 @@ router = APIRouter(
 def create_job(
     payload: JobCreate,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     return job_service.create_job(
         db,
         payload,
+        **ownership_kwargs(identity),
     )
 
 
@@ -44,12 +51,14 @@ def list_jobs(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
     return job_service.list_jobs(
         db,
         offset=offset,
         limit=limit,
+        **ownership_kwargs(identity),
     )
 
 
@@ -60,9 +69,14 @@ def list_jobs(
 def get_job(
     job_id: UUID,
     db: Session = Depends(get_db),
+    identity: AuthIdentity | None = Depends(require_identity),
 ):
 
-    job = job_service.get_job(db, job_id)
+    job = job_service.get_job(
+        db,
+        job_id,
+        **ownership_kwargs(identity),
+    )
 
     if job is None:
         raise HTTPException(

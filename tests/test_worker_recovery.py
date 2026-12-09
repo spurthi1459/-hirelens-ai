@@ -29,6 +29,9 @@ class FakeSession:
 def make_interviewer():
 
     state = SimpleNamespace(
+        max_minutes=15.0,
+        max_questions=12,
+        warning_minutes=14.0,
         phase="assessing",
         elapsed_minutes=Mock(return_value=1.0),
         stop_thinking_time=Mock(),

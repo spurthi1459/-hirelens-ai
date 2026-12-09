@@ -10,6 +10,7 @@ from api.schemas import JobCreate
 def create_job(
     db: Session,
     payload: JobCreate,
+    owner_id: UUID | None = None,
 ) -> Job:
 
     job = Job(
@@ -17,6 +18,9 @@ def create_job(
         description=payload.description,
         skills=payload.skills,
     )
+
+    if owner_id is not None:
+        job.owner_id = owner_id
 
     db.add(job)
     db.commit()
@@ -29,6 +33,7 @@ def list_jobs(
     db: Session,
     offset: int = 0,
     limit: int = 20,
+    owner_id: UUID | None = None,
 ) -> list[Job]:
 
     statement = (
@@ -38,6 +43,9 @@ def list_jobs(
         .limit(limit)
     )
 
+    if owner_id is not None:
+        statement = statement.where(Job.owner_id == owner_id)
+
     return list(
         db.scalars(statement).all()
     )
@@ -46,6 +54,16 @@ def list_jobs(
 def get_job(
     db: Session,
     job_id: UUID,
+    owner_id: UUID | None = None,
 ) -> Job | None:
 
-    return db.get(Job, job_id)
+    job = db.get(Job, job_id)
+
+    if (
+        job is not None
+        and owner_id is not None
+        and job.owner_id != owner_id
+    ):
+        return None
+
+    return job

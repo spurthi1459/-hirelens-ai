@@ -6,6 +6,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Literal, Optional
 
+from agent.limits import InterviewLimits
+
 from agent.dimensions import (
     AssessmentDimension,
     validate_dimension,
@@ -419,6 +421,35 @@ class InterviewState:
         default_factory=dict
     )
 
+    limits: Optional[InterviewLimits] = None
+
+    @property
+    def max_minutes(self) -> float:
+
+        if self.limits is not None:
+            return self.limits.max_minutes
+
+        from agent import policy
+        return policy.MAX_MINUTES
+
+    @property
+    def max_questions(self) -> int:
+
+        if self.limits is not None:
+            return self.limits.max_questions
+
+        from agent import policy
+        return policy.MAX_QUESTIONS
+
+    @property
+    def warning_minutes(self) -> float:
+
+        if self.limits is not None:
+            return self.limits.warning_minutes
+
+        from agent import policy
+        return policy.WARNING_MINUTES
+
     @classmethod
     def from_job(
         cls,
@@ -426,6 +457,7 @@ class InterviewState:
         job_id: str,
         resume_id: str,
         skills: dict[str, str],
+        limits: Optional[InterviewLimits] = None,
     ) -> "InterviewState":
 
         for name, priority in skills.items():
@@ -441,6 +473,7 @@ class InterviewState:
             interview_id=interview_id,
             job_id=job_id,
             resume_id=resume_id,
+            limits=limits,
             skills={
                 name: SkillState(priority=priority)
                 for name, priority in skills.items()

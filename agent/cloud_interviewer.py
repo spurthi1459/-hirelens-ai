@@ -36,6 +36,7 @@ def build_cloud_interviewer(
         data.job_id,
         data.resume_id,
         data.skills,
+        limits=data.limits,
     )
 
     toolbox = InterviewToolbox(

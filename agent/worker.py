@@ -652,7 +652,7 @@ def can_deliver_message(
 
     if (
         state.elapsed_minutes(interviewer.toolbox.clock())
-        >= policy.MAX_MINUTES
+        >= state.max_minutes
     ):
         return False
 
@@ -681,7 +681,7 @@ async def deliver_recovery_question(
         return False
 
     remaining_seconds = (
-        policy.MAX_MINUTES
+        interviewer.state.max_minutes
         - interviewer.state.elapsed_minutes(
             interviewer.toolbox.clock()
         )
@@ -855,7 +855,7 @@ async def deliver_thinking_message(
 
     if (
         state.elapsed_minutes(interviewer.toolbox.clock())
-        >= policy.MAX_MINUTES
+        >= state.max_minutes
     ):
         return False
 
@@ -911,7 +911,7 @@ async def deliver_time_warning(
     )
 
     remaining_seconds = (
-        policy.MAX_MINUTES - elapsed
+        interviewer.state.max_minutes - elapsed
     ) * 60
 
     if remaining_seconds <= 0:
@@ -1098,7 +1098,7 @@ async def monitor_interview(
 
     print(
         "Maximum assessment duration:",
-        policy.MAX_MINUTES * 60,
+        interviewer.state.max_minutes * 60,
         "seconds",
     )
 
@@ -1113,7 +1113,7 @@ async def monitor_interview(
             # PRIORITY 1: HARD TIME LIMIT
             # ------------------------------------------
 
-            if elapsed >= policy.MAX_MINUTES:
+            if elapsed >= interviewer.state.max_minutes:
 
                 # Accept termination before waiting for
                 # any speech-task cleanup.
@@ -1163,7 +1163,7 @@ async def monitor_interview(
 
                     warning_due = (
                         not warning_sent
-                        and elapsed >= policy.WARNING_MINUTES
+                        and elapsed >= interviewer.state.warning_minutes
                     )
 
                     # ----------------------------------

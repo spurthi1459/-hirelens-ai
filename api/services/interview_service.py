@@ -3,6 +3,9 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from api.auth import OWNER_ID
+from api.services.quota_service import enforce_demo_quota
+
 from api.models import (
     Interview,
     Job,
@@ -34,18 +37,25 @@ class InterviewValidationError(ValueError):
 def create_interview(
     db: Session,
     payload: InterviewCreate,
+    owner_id: UUID | None = None,
 ) -> Interview:
 
     job = db.get(Job, payload.job_id)
 
-    if job is None:
+    if job is None or (
+        owner_id is not None
+        and job.owner_id != owner_id
+    ):
         raise JobNotFoundError(
             "Job not found."
         )
 
     resume = db.get(Resume, payload.resume_id)
 
-    if resume is None:
+    if resume is None or (
+        owner_id is not None
+        and resume.owner_id != owner_id
+    ):
         raise ResumeNotFoundError(
             "Resume not found."
         )
@@ -63,6 +73,12 @@ def create_interview(
             "Resume has no usable content."
         )
 
+    demo_created_at = None
+
+    if owner_id is not None and owner_id != OWNER_ID:
+
+        demo_created_at = enforce_demo_quota(db)
+
     interview_id = uuid4()
 
     interview = Interview(
@@ -72,6 +88,12 @@ def create_interview(
         status="created",
         room_name=f"hirelens-{interview_id.hex}",
     )
+
+    if owner_id is not None:
+        interview.owner_id = owner_id
+
+    if demo_created_at is not None:
+        interview.created_at = demo_created_at
 
     db.add(interview)
     db.commit()
@@ -83,12 +105,22 @@ def create_interview(
 def get_interview(
     db: Session,
     interview_id: UUID,
+    owner_id: UUID | None = None,
 ) -> Interview | None:
 
-    return db.get(
+    interview = db.get(
         Interview,
         interview_id,
     )
+
+    if (
+        interview is not None
+        and owner_id is not None
+        and interview.owner_id != owner_id
+    ):
+        return None
+
+    return interview
 
 
 def list_interviews(
@@ -96,6 +128,7 @@ def list_interviews(
     offset: int = 0,
     limit: int = 10,
     interview_status: InterviewStatus | None = None,
+    owner_id: UUID | None = None,
 ) -> InterviewHistoryResponse:
 
     if offset < 0:
@@ -146,6 +179,11 @@ def list_interviews(
             Job.id == Interview.job_id,
         )
     )
+
+    if owner_id is not None:
+        statement = statement.where(
+            Interview.owner_id == owner_id
+        )
 
     if interview_status is not None:
 

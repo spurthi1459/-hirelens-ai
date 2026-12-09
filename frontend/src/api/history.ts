@@ -1,3 +1,8 @@
+import {
+  authorizedHeaders,
+  handleUnauthorized,
+} from './session'
+
 import type {
   InterviewStatus,
 } from './types'
@@ -85,14 +90,18 @@ export async function getInterviewHistory(
 
   try {
 
+    const headers = authorizedHeaders()
+
+    const requestToken = headers
+      .get('Authorization')
+      ?.replace(/^Bearer /, '')
+
     const response = await fetch(
       `${API_BASE_URL}/interviews?${params.toString()}`,
       {
         method: 'GET',
 
-        headers: {
-          Accept: 'application/json',
-        },
+        headers,
 
         signal: controller.signal,
 
@@ -105,6 +114,11 @@ export async function getInterviewHistory(
       .catch(() => null)
 
     if (!response.ok) {
+
+      handleUnauthorized(
+        response.status,
+        requestToken,
+      )
 
       const detail =
         typeof payload?.detail === 'string'

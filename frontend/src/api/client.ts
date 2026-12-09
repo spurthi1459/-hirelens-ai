@@ -1,3 +1,12 @@
+import {
+  authorizedHeaders,
+  handleUnauthorized,
+} from './session'
+
+import type {
+  LoginResponse,
+} from './session'
+
 import type {
   HealthResponse,
   ReadinessResponse,
@@ -68,9 +77,17 @@ async function request<T>(
   )
 
   try {
-    const headers = new Headers(options.headers)
+    const isLogin = path === '/auth/login'
+
+    const headers = isLogin
+      ? new Headers(options.headers)
+      : authorizedHeaders(options.headers)
 
     headers.set('Accept', 'application/json')
+
+    const requestToken = headers
+      .get('Authorization')
+      ?.replace(/^Bearer /, '')
 
     if (
       options.body &&
@@ -94,6 +111,13 @@ async function request<T>(
       .catch(() => null)
 
     if (!response.ok) {
+      if (!isLogin) {
+        handleUnauthorized(
+          response.status,
+          requestToken,
+        )
+      }
+
       throw new ApiError(
         getErrorMessage(
           payload,
@@ -133,6 +157,20 @@ async function request<T>(
 }
 
 export const api = {
+  login: (accessCode: string) =>
+    request<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        access_code: accessCode,
+      }),
+    }),
+
+  getSession: () =>
+    request<{
+      session_id: string
+      role: 'owner' | 'demo'
+    }>('/auth/me'),
+
   health: () =>
     request<HealthResponse>('/health'),
 

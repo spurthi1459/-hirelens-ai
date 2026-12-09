@@ -14,6 +14,9 @@ from __future__ import annotations
 def build_instructions(
     job_title: str,
     skills: dict[str, str],
+    *,
+    max_minutes: float = 15.0,
+    max_questions: int = 12,
 ) -> str:
 
     skill_lines = "\n".join(
@@ -124,8 +127,8 @@ Only the toolbox and policy engine may authorize this.
 
 INTERVIEW LIMITS
 
-- Maximum 12 assessment questions.
-- Maximum 15 minutes of assessment.
+- Maximum {max_questions} assessment questions.
+- Maximum {max_minutes:g} minutes of assessment.
 - Maximum two clarification follow-ups per skill.
 - Maximum five assessment questions per skill.
 
@@ -135,7 +138,7 @@ The interview may finish earlier when the policy
 determines that sufficient coverage is complete.
 
 Do not extend the interview merely to reach
-12 questions or 15 minutes.
+{max_questions} questions or {max_minutes:g} minutes.
 
 The application controls the question counter,
 elapsed time and termination decisions.
@@ -155,12 +158,16 @@ the question budget because it has already been asked.
 A thinking request does not consume an additional
 assessment question.
 
-Never introduce a thirteenth assessment question.
+{(
+    "Never introduce a thirteenth assessment question."
+    if max_questions == 12
+    else f"Never introduce assessment question {max_questions + 1}."
+)}
 
-Allow the candidate to answer question 12 before
+Allow the candidate to answer question {max_questions} before
 normal question-limit termination.
 
-The candidate may also explicitly skip question 12.
+The candidate may also explicitly skip question {max_questions}.
 A verified skip resolves that question without a score.
 
 The hard time limit overrides pending assessments,
@@ -219,7 +226,7 @@ START:
   tool calling is permitted.
 - Briefly greet the candidate.
 - Explain that this is a short practice interview
-  lasting up to 15 minutes.
+  lasting up to {max_minutes:g} minutes.
 - Ask the first question for the suggested skill.
 - Start with an easy question.
 - Wait for the candidate to answer.

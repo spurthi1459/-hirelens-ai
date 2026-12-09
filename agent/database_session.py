@@ -11,6 +11,11 @@ from uuid import UUID
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from agent.limits import (
+    InterviewLimits,
+    limits_for_owner,
+)
+
 from api.database import get_engine
 from api.models import Interview, Job, Resume
 
@@ -41,6 +46,7 @@ class InterviewSessionData:
     job_title: str
     skills: dict[str, str]
     resume_chunks: list[dict]
+    limits: InterviewLimits
 
 
 def order_skills(
@@ -120,6 +126,7 @@ def claim_interview(
                 .returning(
                     Interview.job_id,
                     Interview.resume_id,
+                    Interview.owner_id,
                 )
             )
 
@@ -154,6 +161,24 @@ def claim_interview(
                 )
 
             if (
+                job.owner_id != claimed.owner_id
+                or resume.owner_id != claimed.owner_id
+            ):
+                raise InterviewSessionError(
+                    "Interview resource ownership mismatch."
+                )
+
+            try:
+                limits = limits_for_owner(
+                    claimed.owner_id
+                )
+
+            except ValueError as exc:
+                raise InterviewSessionError(
+                    "Invalid interview limits configuration."
+                ) from exc
+
+            if (
                 not isinstance(resume.chunks, list)
                 or not resume.chunks
                 or resume.chunk_count != len(resume.chunks)
@@ -170,6 +195,7 @@ def claim_interview(
                 job_title=job.title,
                 skills=order_skills(job.skills),
                 resume_chunks=resume.chunks,
+                limits=limits,
             )
 
         return data
