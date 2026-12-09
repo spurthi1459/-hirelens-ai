@@ -452,6 +452,8 @@ function ReportSession({
   const evaluation = object(report.evaluation)
   const summary = object(report.summary)
   const coverage = object(report.coverage)
+  const completeness = object(report.completeness)
+  const completenessStatus = text(completeness.status)
   const skills = object(report.skills)
   const criterionSummary =
     object(summary.criterion_summary)
@@ -523,6 +525,37 @@ function ReportSession({
           <ShieldCheck size={20} />
           Assessment interpretation
         </h2>
+
+        {completenessStatus && (
+          <div className="mt-4">
+            <p className="text-sm text-slate-400">
+              Assessment completeness
+            </p>
+
+            <p className="mt-1 text-xl font-semibold text-white">
+              {label(completenessStatus)}
+            </p>
+
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">
+              {text(completeness.description)}
+            </p>
+
+            <p className="mt-3 text-sm text-slate-400">
+              Required skills with broader evidence:
+              {' '}
+              {count(completeness.broader_required_skills)}
+              {' / '}
+              {count(completeness.required_skills)}
+            </p>
+          </div>
+        )}
+
+        {!completenessStatus && (
+          <p className="mt-3 text-sm text-slate-400">
+            Detailed completeness metrics are unavailable
+            for this earlier report.
+          </p>
+        )}
 
         <p className="mt-3 text-sm leading-relaxed text-slate-300">
           Scores describe demonstrated performance on
@@ -596,7 +629,11 @@ function ReportSession({
 
           <div>
             <div className="mb-2 flex justify-between text-sm text-slate-300">
-              <span>Required skills assessed</span>
+              <span>
+                {completenessStatus
+                  ? 'Required skills assessed (must + should)'
+                  : 'Required skills assessed (original report)'}
+              </span>
 
               <span>
                 {count(coverage.assessed_required_skills)}

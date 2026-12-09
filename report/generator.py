@@ -22,6 +22,11 @@ from report.rubric import (
 
 from report.transcript import Transcript
 
+from report.completeness import (
+    REQUIRED_PRIORITIES,
+    build_completeness,
+)
+
 
 DISCLAIMER = (
     "AI-assisted decision support based on a limited "
@@ -106,7 +111,7 @@ def build_report(
     required_skills = [
         skill
         for skill, info in transcript.skills.items()
-        if info.get("priority") == "must"
+        if info.get("priority") in REQUIRED_PRIORITIES
     ]
 
     for skill, info in transcript.skills.items():
@@ -231,6 +236,14 @@ def build_report(
 
     overall = average(skill_scores)
 
+    completeness = build_completeness(
+        transcript,
+        evaluation,
+    )
+
+    for skill, details in completeness["skills"].items():
+        skills_out[skill]["assessment_coverage"] = details
+
     criterion_summary = {}
 
     for criterion in CRITERIA:
@@ -249,6 +262,17 @@ def build_report(
 
     limitations = [
         "Scores apply only to demonstrated interview evidence.",
+        completeness["description"],
+        (
+            "Voice transcription may contain recognition "
+            "errors. Ambiguous transcript evidence should "
+            "not be treated as a confirmed technical weakness."
+        ),
+        (
+            "Resume claim discussions assess demonstrated "
+            "understanding, not independent verification "
+            "of employment, achievements or experience."
+        ),
         (
             "Evidence validation confirms quote attribution, "
             "not the correctness of every AI judgment."
@@ -368,6 +392,8 @@ def build_report(
         },
 
         "skills": skills_out,
+
+        "completeness": completeness,
 
         "strengths": strengths,
         "technical_gaps": technical_gaps,

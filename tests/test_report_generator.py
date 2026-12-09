@@ -153,11 +153,11 @@ def test_required_skill_coverage(report):
 
     coverage = report["coverage"]
 
-    assert coverage["required_skills"] == 1
+    assert coverage["required_skills"] == 2
 
     assert (
         coverage["assessed_required_skills"]
-        == 1
+        == 2
     )
 
     assert (

@@ -34,6 +34,8 @@ class Question:
     text: str
     turn: int
     mode: str
+    dimension: str = "unspecified"
+    resume_claim_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,8 @@ class AnswerEvidence:
     turn: int
     text: str
     original_quote: str
+    dimension: str = "unspecified"
+    resume_claim_id: str | None = None
 
 
 @dataclass
@@ -157,6 +161,8 @@ class Transcript:
                 "skill": item.skill,
                 "question_number": item.question_number,
                 "difficulty": item.difficulty,
+                "dimension": item.dimension,
+                "resume_claim_id": item.resume_claim_id,
                 "question": item.question,
                 "candidate_turn": item.turn,
                 "candidate_answer": item.text,
@@ -183,6 +189,42 @@ def _parse_utterances(
     ]
 
 
+VALID_DIMENSIONS = {
+    "unspecified",
+    "foundational",
+    "technical_depth",
+    "practical",
+    "problem_solving",
+    "resume_claim",
+}
+
+
+def _parse_dimension(item: dict) -> str:
+
+    dimension = item.get("dimension")
+
+    if (
+        isinstance(dimension, str)
+        and dimension in VALID_DIMENSIONS
+    ):
+        return dimension
+
+    return "unspecified"
+
+
+def _parse_claim_id(item: dict) -> str | None:
+
+    if _parse_dimension(item) != "resume_claim":
+        return None
+
+    claim_id = item.get("resume_claim_id")
+
+    if isinstance(claim_id, str) and claim_id.strip():
+        return claim_id.strip()
+
+    return None
+
+
 def _parse_questions(
     raw: list[dict],
 ) -> list[Question]:
@@ -195,6 +237,8 @@ def _parse_questions(
             text=str(item["text"]),
             turn=int(item["turn"]),
             mode=str(item.get("mode", "new")),
+            dimension=_parse_dimension(item),
+            resume_claim_id=_parse_claim_id(item),
         )
         for item in raw
     ]
@@ -322,6 +366,8 @@ def _extract_evidence(
                     turn=turn,
                     text=matches[0].text,
                     original_quote=quote,
+                    dimension=question.dimension,
+                    resume_claim_id=question.resume_claim_id,
                 )
             )
 

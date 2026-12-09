@@ -116,6 +116,34 @@ For not_assessed results:
 A conceptual definition does not automatically
 demonstrate practical application.
 
+Assessment dimensions describe the intended question
+objective, not proof that the candidate demonstrated it.
+
+A foundational definition alone is insufficient
+for scoring practical application.
+
+Assess practical application only when the answer
+contains concrete implementation, troubleshooting
+or applied technical reasoning.
+
+A resume claim is unverified candidate-provided
+information. Assess demonstrated understanding,
+not whether the claimed achievement actually occurred.
+
+Voice transcripts may contain speech recognition
+errors. Do not penalize apparent transcription
+errors, accent, grammar or pronunciation.
+
+Never silently rewrite a candidate quote or invent
+missing technical words.
+
+When transcription uncertainty prevents a reliable
+assessment, use not_assessed for that criterion.
+
+Do not infer missing knowledge from a question
+that did not provide an adequate opportunity
+to demonstrate it.
+
 A short correct answer may receive a score of 4
 when it fully satisfies the question.
 
